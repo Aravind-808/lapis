@@ -1,6 +1,9 @@
-from tools import *   
+from tools import *
 # from constants import *
 
+# This is the ONLY TOOLS dict in the codebase — do not redefine it in
+# tools/basictools.py or anywhere else, or you'll get silent shadowing
+# depending on import order.
 TOOLS = {
     "write_file": write_file,
     "open_file_in_notepad": open_file_in_notepad,
@@ -20,4 +23,11 @@ TOOLS = {
     "word_read": word_read,
     "word_append": word_append,
     "word_replace": word_replace,
+    # multi-file project tools
+    "create_project": create_project,
+    "list_project_files": list_project_files,
+    "read_project_file": read_project_file,
+    "write_project_file": write_project_file,
+    "delete_project_file": delete_project_file,
+    "run_project_entrypoint": run_project_entrypoint,
 }

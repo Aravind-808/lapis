@@ -23,10 +23,26 @@ def deploy_tool(name, args):
             return str(result)[:3000]
         except Exception as e:
             return f"Error using {name}: {str(e)}"
+
     if name not in TOOLS:
         return f"Error: unknown tool '{name}'"
+
     if is_risky(args):
         if not confirm_risky(name, args):
             return "User denied this action."
-    result = TOOLS[name](**args)
+
+    # NOTE: this used to have no exception handling at all — a single bad
+    # or missing argument from the model (e.g. open_file_in_notepad({}))
+    # would crash the entire session instead of just failing that one
+    # tool call. Now it's caught and fed back to the model so it can retry.
+    try:
+        result = TOOLS[name](**args)
+    except TypeError as e:
+        return (
+            f"Error calling {name}({args}): {str(e)}. "
+            f"Check the required arguments for {name} and try again."
+        )
+    except Exception as e:
+        return f"Error using {name}: {str(e)}"
+
     return result

@@ -1,7 +1,11 @@
 from tools.basictools import *
-import shutil
 import os
-from config import APP_ALIASES, BASE_DIR, NOTES_DIR, SEARCH_DIRS
+from config import BASE_DIR, NOTES_DIR
+
+
+def _is_inside_base(path):
+    return os.path.abspath(path).startswith(os.path.abspath(BASE_DIR))
+
 
 def excel_create(filename, headers=None, subfolder=""):
     """Create a new empty Excel file, optionally with header row.
@@ -20,6 +24,9 @@ def excel_create(filename, headers=None, subfolder=""):
         return "Error: openpyxl is not installed. Run: pip install openpyxl"
 
     base = os.path.join(BASE_DIR, subfolder) if subfolder else NOTES_DIR
+    if not _is_inside_base(base):
+        return f"Error: cannot write outside {BASE_DIR}"
+
     os.makedirs(base, exist_ok=True)
     full_path = os.path.join(base, os.path.basename(filename))
 
@@ -29,6 +36,7 @@ def excel_create(filename, headers=None, subfolder=""):
         ws.append(headers)
     wb.save(full_path)
     return f"Excel file created: {full_path}"
+
 
 def excel_read(filename, subfolder="", sheet=None):
     """Read all cell values from an Excel file (.xlsx).
@@ -49,6 +57,8 @@ def excel_read(filename, subfolder="", sheet=None):
     full_path = os.path.join(BASE_DIR, subfolder, filename) if subfolder else find_file(filename)
     if not full_path or not os.path.exists(full_path):
         return f"Error: {filename} not found"
+    if not _is_inside_base(full_path):
+        return f"Error: cannot read outside {BASE_DIR}"
 
     wb = openpyxl.load_workbook(full_path, data_only=True)
     ws = wb[sheet] if sheet and sheet in wb.sheetnames else wb.active
@@ -79,6 +89,9 @@ def excel_write_cell(filename, cell, value, subfolder="", sheet=None):
         return "Error: openpyxl is not installed. Run: pip install openpyxl"
 
     base = os.path.join(BASE_DIR, subfolder) if subfolder else NOTES_DIR
+    if not _is_inside_base(base):
+        return f"Error: cannot write outside {BASE_DIR}"
+
     os.makedirs(base, exist_ok=True)
     full_path = os.path.join(base, os.path.basename(filename))
 
@@ -112,6 +125,9 @@ def excel_add_row(filename, row_data, subfolder="", sheet=None):
         return "Error: openpyxl is not installed. Run: pip install openpyxl"
 
     base = os.path.join(BASE_DIR, subfolder) if subfolder else NOTES_DIR
+    if not _is_inside_base(base):
+        return f"Error: cannot write outside {BASE_DIR}"
+
     os.makedirs(base, exist_ok=True)
     full_path = os.path.join(base, os.path.basename(filename))
 
@@ -124,6 +140,7 @@ def excel_add_row(filename, row_data, subfolder="", sheet=None):
     ws.append(row_data)
     wb.save(full_path)
     return f"Row {row_data} appended to {full_path}"
+
 
 def word_create(filename, content="", subfolder=""):
     """Create a new Word document (.docx) with optional initial content.
@@ -142,6 +159,9 @@ def word_create(filename, content="", subfolder=""):
         return "Error: python-docx is not installed. Run: pip install python-docx"
 
     base = os.path.join(BASE_DIR, subfolder) if subfolder else NOTES_DIR
+    if not _is_inside_base(base):
+        return f"Error: cannot write outside {BASE_DIR}"
+
     os.makedirs(base, exist_ok=True)
     full_path = os.path.join(base, os.path.basename(filename))
 
@@ -170,6 +190,8 @@ def word_read(filename, subfolder=""):
     full_path = os.path.join(BASE_DIR, subfolder, filename) if subfolder else find_file(filename)
     if not full_path or not os.path.exists(full_path):
         return f"Error: {filename} not found"
+    if not _is_inside_base(full_path):
+        return f"Error: cannot read outside {BASE_DIR}"
 
     doc = Document(full_path)
     text = "\n".join(p.text for p in doc.paragraphs)
@@ -195,6 +217,8 @@ def word_append(filename, text, subfolder=""):
     full_path = os.path.join(BASE_DIR, subfolder, filename) if subfolder else find_file(filename)
     if not full_path or not os.path.exists(full_path):
         return f"Error: {filename} not found"
+    if not _is_inside_base(full_path):
+        return f"Error: cannot write outside {BASE_DIR}"
 
     doc = Document(full_path)
     doc.add_paragraph(text)
@@ -218,11 +242,13 @@ def word_replace(filename, find, replace, subfolder=""):
         from docx import Document
     except ImportError:
         return "Error: python-docx is not installed. Run: pip install python-docx"
- 
+
     full_path = os.path.join(BASE_DIR, subfolder, filename) if subfolder else find_file(filename)
     if not full_path or not os.path.exists(full_path):
         return f"Error: {filename} not found"
- 
+    if not _is_inside_base(full_path):
+        return f"Error: cannot write outside {BASE_DIR}"
+
     doc = Document(full_path)
     count = 0
     for para in doc.paragraphs:

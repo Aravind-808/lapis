@@ -4,7 +4,7 @@ os.environ["OLLAMA_API_KEY"] = OLLAMA_API_KEY
 
 import ollama
 from ollama import web_fetch, web_search
-from config import MODEL, SYSPROMPT, DANGEROUS_KEYWORDS
+from config import MODEL, SYSPROMPT
 from config import TOOLS
 from utilities import deploy_tool, extract_tool_calls
 
@@ -15,7 +15,11 @@ from rich.console import Console
 from rich.markdown import Markdown
 
 console = Console()
-CTX_LIMIT = 15000
+
+# Set based on your actual measured VRAM fit — with OLLAMA_KV_CACHE_TYPE=q8_0
+# and qwen2.5-coder:7b, 16000 was the tested value. Adjust if you switch
+# models or requantize; verify with `ollama ps` after a real task.
+CTX_LIMIT = 16000
 
 SPINNER_PHRASES = [
     "cooking up a response...",
@@ -30,6 +34,7 @@ SPINNER_PHRASES = [
 
 SPINNER_CHARS = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 
+
 def run_spinner(stop_event):
     phrase_cycle = itertools.cycle(SPINNER_PHRASES)
     char_cycle = itertools.cycle(SPINNER_CHARS)
@@ -41,7 +46,7 @@ def run_spinner(stop_event):
             phrase_timer = time.time()
         char = next(char_cycle)
         line = f"{char} {phrase}"
-        print(f"\r{line:<50}", end="", flush=True)  
+        print(f"\r{line:<50}", end="", flush=True)
         time.sleep(0.1)
     print("\r" + " " * 50 + "\r", end="", flush=True)
 
@@ -49,6 +54,7 @@ def run_spinner(stop_event):
 def chat_with_spinner(messages, tools, options, keep_alive):
     result = [None]
     error = [None]
+
     def target():
         try:
             result[0] = ollama.chat(
@@ -81,14 +87,14 @@ def run_agent(task: str):
 
     messages = [
         {"role": "system", "content": SYSPROMPT},
-        {"role": "user", "content": f"/no_think {task}"}
+        {"role": "user", "content": f"/no_think {task}"},
     ]
 
     while True:
         response = chat_with_spinner(
             messages=messages,
             tools=list(TOOLS.values()) + [web_search, web_fetch],
-            options={"num_predict": 2048, "think": False, "num_ctx": 4096},
+            options={"num_predict": 4096, "think": False, "num_ctx": CTX_LIMIT},
             keep_alive="2m",
         )
 
@@ -99,15 +105,7 @@ def run_agent(task: str):
             for call in msg.tool_calls:
                 name = call.function.name
                 args = call.function.arguments
-                args_str = str(args).lower()
-                is_risky = any(kw in args_str for kw in DANGEROUS_KEYWORDS)
                 console.print(f"[dim]⚙ {name}({args})[/dim]")
-                if is_risky:
-                    print("Risky command detected — confirm required")
-                    confirm = input("   Allow? (y/n): ").strip().lower()
-                    if confirm != "y":
-                        messages.append({"role": "tool", "content": "User denied this action."})
-                        continue
                 result = deploy_tool(name, args)
                 messages.append({"role": "tool", "content": result})
 
@@ -116,14 +114,6 @@ def run_agent(task: str):
             if calls:
                 for name, args in calls:
                     console.print(f"[dim]⚙ [FAKE] {name}({args})[/dim]")
-                    args_str = str(args).lower()
-                    is_risky = any(kw in args_str for kw in DANGEROUS_KEYWORDS)
-                    if is_risky:
-                        print("Risky command detected — confirm required")
-                        confirm = input("   Allow? (y/n): ").strip().lower()
-                        if confirm != "y":
-                            messages.append({"role": "tool", "content": "User denied this action."})
-                            continue
                     result = deploy_tool(name, args)
                     messages.append({"role": "tool", "content": result})
                 continue
@@ -167,11 +157,16 @@ def run_agent_multiturn() -> None:
 
         messages.append({"role": "user", "content": f"/no_think {task}"})
 
+        # Tracks the last few (name, args) signatures so we can detect a
+        # model looping on an identical tool call instead of moving on.
+        recent_calls = []
+        REPEAT_LIMIT = 2  # allow the same call twice, block the 3rd
+
         while True:
             response = chat_with_spinner(
                 messages=messages,
                 tools=list(TOOLS.values()) + [web_search, web_fetch],
-                options={"num_predict": 2048, "think": False, "num_ctx": 15000},
+                options={"num_predict": 4096, "think": False, "num_ctx": CTX_LIMIT, "repeat_penalty": 1.15},
                 keep_alive="10m",
             )
 
@@ -186,14 +181,55 @@ def run_agent_multiturn() -> None:
 
             if msg.tool_calls:
                 for call in msg.tool_calls:
-                    console.print(f"[dim]⚙ {call.function.name}({call.function.arguments})[/dim]")
-                    result = deploy_tool(call.function.name, call.function.arguments)
+                    name = call.function.name
+                    args = call.function.arguments
+                    signature = (name, str(args))
+
+                    recent_calls.append(signature)
+                    recent_calls = recent_calls[-6:]  # keep it bounded
+
+                    if recent_calls.count(signature) > REPEAT_LIMIT:
+                        console.print(
+                            f"[yellow]⚠ Detected repeated identical call to {name} — "
+                            f"blocking to break loop[/yellow]"
+                        )
+                        messages.append({
+                            "role": "tool",
+                            "content": (
+                                f"STOP: You already called {name} with these exact arguments "
+                                f"and it succeeded. Do not repeat it. Move on to the next step "
+                                f"in your plan, or if the task is complete, report success to the user."
+                            ),
+                        })
+                        continue
+
+                    console.print(f"[dim]⚙ {name}({args})[/dim]")
+                    result = deploy_tool(name, args)
                     messages.append({"role": "tool", "content": result})
                 continue
 
             fake_calls = extract_tool_calls(msg.content or "")
             if fake_calls:
                 for name, args in fake_calls:
+                    signature = (name, str(args))
+                    recent_calls.append(signature)
+                    recent_calls = recent_calls[-6:]
+
+                    if recent_calls.count(signature) > REPEAT_LIMIT:
+                        console.print(
+                            f"[yellow]⚠ Detected repeated identical call to {name} — "
+                            f"blocking to break loop[/yellow]"
+                        )
+                        messages.append({
+                            "role": "tool",
+                            "content": (
+                                f"STOP: You already called {name} with these exact arguments "
+                                f"and it succeeded. Do not repeat it. Move on to the next step "
+                                f"in your plan, or if the task is complete, report success to the user."
+                            ),
+                        })
+                        continue
+
                     console.print(f"[dim]⚙ [FAKE] {name}({args})[/dim]")
                     result = deploy_tool(name, args)
                     messages.append({"role": "tool", "content": result})
