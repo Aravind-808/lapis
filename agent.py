@@ -4,7 +4,7 @@ os.environ["OLLAMA_API_KEY"] = OLLAMA_API_KEY
 
 import ollama
 from ollama import web_fetch, web_search
-from config import MODEL, SYSPROMPT
+from config import MODEL, get_sysprompt
 from config import TOOLS
 from utilities import deploy_tool, extract_tool_calls
 
@@ -86,7 +86,7 @@ def chat_with_spinner(messages, tools, options, keep_alive):
 def run_agent(task: str):
 
     messages = [
-        {"role": "system", "content": SYSPROMPT},
+        {"role": "system", "content": get_sysprompt()},
         {"role": "user", "content": f"/no_think {task}"},
     ]
 
@@ -125,7 +125,7 @@ def run_agent(task: str):
 
 def run_agent_multiturn() -> None:
     messages = [
-        {"role": "system", "content": SYSPROMPT},
+        {"role": "system", "content": get_sysprompt()},
     ]
 
     total_in = 0
@@ -146,7 +146,7 @@ def run_agent_multiturn() -> None:
             print("bye")
             break
         if task.lower() == "clear":
-            messages = [{"role": "system", "content": SYSPROMPT}]
+            messages = [{"role": "system", "content": get_sysprompt()}]
             total_in = 0
             total_out = 0
             print("Conversation cleared.\n")
@@ -180,6 +180,7 @@ def run_agent_multiturn() -> None:
                 break
 
             if msg.tool_calls:
+                stuck = False
                 for call in msg.tool_calls:
                     name = call.function.name
                     args = call.function.arguments
@@ -201,11 +202,24 @@ def run_agent_multiturn() -> None:
                                 f"in your plan, or if the task is complete, report success to the user."
                             ),
                         })
+                        # if it's still repeating after the STOP correction,
+                        # the model is genuinely stuck — don't just contain
+                        # it forever, bail out of the turn entirely
+                        if recent_calls.count(signature) > REPEAT_LIMIT + 2:
+                            stuck = True
                         continue
 
                     console.print(f"[dim]⚙ {name}({args})[/dim]")
                     result = deploy_tool(name, args)
                     messages.append({"role": "tool", "content": result})
+
+                if stuck:
+                    console.print(
+                        "[red]⚠ Model appears stuck repeating the same tool call — "
+                        "ending this turn. Try rephrasing your request or breaking it "
+                        "into smaller steps.[/red]"
+                    )
+                    break
                 continue
 
             fake_calls = extract_tool_calls(msg.content or "")

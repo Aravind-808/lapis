@@ -30,4 +30,8 @@ TOOLS = {
     "write_project_file": write_project_file,
     "delete_project_file": delete_project_file,
     "run_project_entrypoint": run_project_entrypoint,
+    # browser tools
+    "open_url_in_chrome": open_url_in_chrome,
+    "search_in_browser": search_in_browser,
+    "play_youtube_video": play_youtube_video,
 }
