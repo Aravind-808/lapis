@@ -21,9 +21,17 @@ def _safe_join(project_root, relative_path):
 
 def create_project(project_name, description=""):
     """Create a new project folder for a multi-file task.
-    ALWAYS call this first, before writing any files, for any task that
-    will involve more than one file.
+       Only use this when the task requires multiple related files
+       that import or depend on one another.
+    
+       Do NOT use this for:
+        - a single Python script
+        - a LeetCode solution
+        - one HTML file
+        - one Markdown file
+        - one config file
 
+For standalone files, use write_file instead.
     Args:
         project_name: Short folder name, e.g. 'todo_app' — no path separators
         description: One-line description of what the project does

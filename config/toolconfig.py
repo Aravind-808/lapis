@@ -1,5 +1,4 @@
 from tools import *
-# from constants import *
 
 # This is the ONLY TOOLS dict in the codebase — do not redefine it in
 # tools/basictools.py or anywhere else, or you'll get silent shadowing
@@ -15,14 +14,17 @@ TOOLS = {
     "create_folder": create_folder,
     "find_file_tool": find_file_tool,
     "list_folder_tree": list_folder_tree,
+
     "excel_read": excel_read,
     "excel_create": excel_create,
     "excel_write_cell": excel_write_cell,
     "excel_add_row": excel_add_row,
+
     "word_create": word_create,
     "word_read": word_read,
     "word_append": word_append,
     "word_replace": word_replace,
+
     # multi-file project tools
     "create_project": create_project,
     "list_project_files": list_project_files,
@@ -30,8 +32,10 @@ TOOLS = {
     "write_project_file": write_project_file,
     "delete_project_file": delete_project_file,
     "run_project_entrypoint": run_project_entrypoint,
+
     # browser tools
     "open_url_in_chrome": open_url_in_chrome,
     "search_in_browser": search_in_browser,
+    "open_site_search": open_site_search,
     "play_youtube_video": play_youtube_video,
 }
