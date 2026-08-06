@@ -211,6 +211,11 @@ def run_agent_multiturn() -> None:
 
                     console.print(f"[dim]⚙ {name}({args})[/dim]")
                     result = deploy_tool(name, args)
+
+                    console.print("[cyan]----- TOOL RETURN -----[/cyan]")
+                    print(repr(result))
+                    console.print("[cyan]-----------------------[/cyan]")
+                    
                     messages.append({"role": "tool", "content": result})
 
                 if stuck:

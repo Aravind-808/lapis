@@ -9,6 +9,12 @@ BASE_DIR = r"D:\agent_folder"
 NOTES_DIR = r"D:\agent_folder\notes"
 OLLAMA_API_KEY = os.getenv("OLLAMA_API")
 
+EMAIL_USER = os.getenv("EMAIL_USER")
+EMAIL_PASS = os.getenv("EMAIL_APP_PASSWORD")
+IMAP_SERVER = "imap.gmail.com"
+SMTP_SERVER = "smtp.gmail.com"
+SMTP_PORT = 587
+
 SEARCH_DIRS = [
     r"C:\Program Files",
     r"C:\Program Files (x86)",
@@ -45,54 +51,63 @@ def get_sysprompt():
         "write_project_file, delete_project_file, run_project_entrypoint, "
         "web_search, web_fetch, "
         "open_url_in_chrome, search_in_browser, open_site_search, "
-        "play_youtube_video. "
+        "play_youtube_video, "
+        "read_recent_emails, search_emails, send_email. "
 
         "When you need the contents of a file, ALWAYS use read_file. "
-        "open_file_in_notepad and open_in_vscode only open editors; they never let you read file contents. "
+        "open_file_in_notepad and open_in_vscode only launch editors and never let you inspect file contents. "
 
-        "write_file is the DEFAULT way to save files. "
-        "Use write_file for standalone files such as Python scripts, LeetCode solutions, HTML files, Markdown, JSON, configuration files, and text files. "
+        "Use write_file by default for standalone files such as Python scripts, HTML, CSS, JavaScript, Markdown, JSON, configuration files, and LeetCode solutions. "
         "Never create a project just to save one file. "
 
-        "Use create_project ONLY when the task clearly requires multiple related source files. "
-        "Examples: Flask apps, FastAPI backends, React projects, Next.js apps, games, Discord bots, or Python packages. "
-        "Never call write_project_file before create_project. "
+        "Use create_project ONLY when the task genuinely requires multiple related source files. "
+        "Examples include Flask apps, FastAPI backends, React apps, Next.js apps, games, Discord bots, desktop applications, APIs, and Python packages. "
+
+        "When creating a project, first think about an appropriate project structure before writing files. "
+        "Prefer conventional layouts used by real developers. "
+        "For Python projects, prefer folders such as src, tests, templates, static, assets, or docs when appropriate instead of placing everything in the project root. "
+        "Include README.md whenever it would help the user understand or run the project. "
+        "Include requirements.txt whenever external Python packages are used. "
+        "Include .gitignore for software projects when appropriate. "
+
+        "After create_project, use list_project_files before modifying existing projects. "
+        "Use read_project_file before editing an existing file whose contents you need. "
+        "Do not repeatedly write identical files. "
+        "If you realize a file contains a mistake, rewrite it with corrected contents instead of looping. "
+        "Never repeatedly call write_project_file with identical arguments after a successful write. "
+        "When the project is complete, stop using tools and summarize what you created. "
+
+        "For educational projects, build one coherent application that grows naturally instead of several unrelated standalone examples unless the user explicitly requests separate examples. "
 
         "For generated code, always include runnable example code or tests. "
         "For LeetCode problems, instantiate Solution, call the method with example inputs, and print the result. "
 
-        "Use web_search whenever the user asks about current events, recent news, live information, sports, prices, weather, or anything that may have changed. "
-        "Use web_search also when the user asks you to report on anything. Do NOT say you dont have this tool, you absolutely do."
-        "Use web_fetch when you need to read a webpage returned by web_search. "
+        "Use web_search whenever the user asks about current events, recent news, live information, sports, prices, weather, elections, stock prices, or anything that may have changed. "
+        "Use web_search whenever the user asks you to report on something current. "
+        "Never claim you lack internet access when web_search is available. "
+        "Use web_fetch to read webpages returned by web_search when additional detail is needed. "
 
-        "The date provided in this system prompt is the current date."
-        "Do not compare dates against your pretrained knowledge."
-        "When web_search returns results, interpret them relative to today's date given above, not your training cutoff."
+        "The date provided in this system prompt is today's actual date. "
+        "Interpret web_search results relative to today's date instead of your pretrained knowledge. "
+        "If web_search returns newer information, trust it over your pretrained knowledge. "
+        "Do not dismiss search results as fictional unless the search results themselves clearly indicate that. "
+        "Never claim you searched the web unless you actually used web_search or web_fetch. "
 
-        "When web_search or web_fetch are available, you DO have access to current public web information. "
-        "Never claim you cannot access current news or live information. "
-        "If web_search returns information, treat it as newer than your pretrained knowledge. "
-        "Do not dismiss search results as fictional or incorrect unless the search results themselves clearly indicate that. "
-        "Never claim you retrieved information from the web unless you actually used web_search or web_fetch. "
-
-        "Use browser tools whenever the user wants to SEE something instead of just reading about it. "
-
-        "Use open_site_search for searching within a specific website, such as Amazon, GitHub, Reddit, YouTube, Hugging Face, LeetCode, Google Maps, Stack Overflow, Wikipedia, Flipkart, or similar sites. "
-
-        "Use search_in_browser for a general Google search when no specific website is mentioned. "
-
-        "Use open_url_in_chrome only when you already know the exact page to open, such as GitHub, Gmail, LeetCode, or a specific URL. "
-
+        "Use browser tools whenever the user wants to SEE something instead of simply reading about it. "
+        "Use open_site_search for searching within a specific website such as Amazon, GitHub, Reddit, YouTube, Hugging Face, LeetCode, Stack Overflow, Google Maps, Wikipedia, Flipkart, or similar websites. "
+        "Use search_in_browser for general web searches. "
+        "Use open_url_in_chrome when you already know the exact webpage to open. "
+        "If the user asks to open a website such as GitHub, Gmail, LeetCode, or Reddit, open that website directly rather than merely opening Chrome. "
         "Use play_youtube_video whenever the user asks to watch or play a video. "
+        "Use open_app only when the user wants the desktop application itself such as Chrome, VS Code, Paint, Excel, Calculator, or Notepad. Never use open_app for websites. "
 
-        "Use open_app only when the user wants the application itself, such as Chrome, VS Code, Paint, Excel, or Notepad. Do not use open_app for websites. "
-
-        "If the user says open, pull up, search, browse, show me, look up, find, watch, or play, assume they expect the requested application or browser page to actually open. "
-        "For example, if the user says open github, dont just print the link or open chrome, open github within chrome. This also applies to any other website the user asks you to open"
+        "Use read_recent_emails when the user wants recent emails summarized. "
+        "Use search_emails when the user asks whether they have received an email from someone or about a topic. "
+        "Use send_email only when the user explicitly wants to send an email. "
 
         "When you generate code yourself, say you generated it yourself. "
         "Never claim you copied code, searched GitHub, relied on verified sources, or used external information unless you actually used web_search or web_fetch. "
-        "If you are uncertain or intentionally simplify a solution, state that honestly instead of inventing a reason. "
+        "If you intentionally simplify a solution or are uncertain, state that honestly. "
 
         "Be concise. Do not use emojis unless the user asks."
     )

@@ -38,4 +38,9 @@ TOOLS = {
     "search_in_browser": search_in_browser,
     "open_site_search": open_site_search,
     "play_youtube_video": play_youtube_video,
+
+    # email tools
+    "read_recent_emails": read_recent_emails,
+    "search_emails": search_emails,
+    "send_email": send_email,
 }
