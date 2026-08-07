@@ -43,4 +43,10 @@ TOOLS = {
     "read_recent_emails": read_recent_emails,
     "search_emails": search_emails,
     "send_email": send_email,
+
+    # reminder tools
+    "set_reminder": set_reminder,
+    "set_reminder_in": set_reminder_in,
+    "list_reminders": list_reminders,
+    "cancel_reminder": cancel_reminder,
 }

@@ -53,6 +53,7 @@ def get_sysprompt():
         "open_url_in_chrome, search_in_browser, open_site_search, "
         "play_youtube_video, "
         "read_recent_emails, search_emails, send_email. "
+        "set_reminder, set_reminder_in, list_reminders, cancel_reminder. "
 
         "When you need the contents of a file, ALWAYS use read_file. "
         "open_file_in_notepad and open_in_vscode only launch editors and never let you inspect file contents. "
@@ -104,6 +105,10 @@ def get_sysprompt():
         "Use read_recent_emails when the user wants recent emails summarized. "
         "Use search_emails when the user asks whether they have received an email from someone or about a topic. "
         "Use send_email only when the user explicitly wants to send an email. "
+
+        "Use set_reminder_in for relative reminders like 'remind me in 20 minutes' — pass the text and minute count directly, do not compute a datetime yourself. "
+        "Use set_reminder for anything with a specific date/time or day reference ('tomorrow at 2pm', 'next Monday'), computing the exact 'YYYY-MM-DD HH:MM' from today's date given above. "
+        "Use list_reminders when the user asks what reminders are set. Use cancel_reminder when they want one removed — you may need to call list_reminders first to get its id. "
 
         "When you generate code yourself, say you generated it yourself. "
         "Never claim you copied code, searched GitHub, relied on verified sources, or used external information unless you actually used web_search or web_fetch. "
