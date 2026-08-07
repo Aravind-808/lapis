@@ -49,4 +49,11 @@ TOOLS = {
     "set_reminder_in": set_reminder_in,
     "list_reminders": list_reminders,
     "cancel_reminder": cancel_reminder,
+
+    # spotify tools
+    "play_song_on_spotify": play_song_on_spotify,
+    "queue_song_on_spotify": queue_song_on_spotify,
+    "play_playlist_on_spotify": play_playlist_on_spotify,
+    "pause_spotify": pause_spotify,
+    "skip_spotify": skip_spotify,
 }

@@ -10,6 +10,7 @@ dependencies = [
     "rich==15.0.0",
     "yt-dlp",
     "win11toast==0.35",
+    "requests",
 ]
 
 [project.scripts]

@@ -9,6 +9,10 @@ BASE_DIR = r"D:\agent_folder"
 NOTES_DIR = r"D:\agent_folder\notes"
 OLLAMA_API_KEY = os.getenv("OLLAMA_API")
 
+SPOTIFY_CLIENT_ID = os.getenv("SPOTIFY_CLIENT_ID")
+SPOTIFY_CLIENT_SECRET = os.getenv("SPOTIFY_CLIENT_SECRET")
+SPOTIFY_REDIRECT_URI = "http://127.0.0.1:8888/callback"
+
 EMAIL_USER = os.getenv("EMAIL_USER")
 EMAIL_PASS = os.getenv("EMAIL_APP_PASSWORD")
 IMAP_SERVER = "imap.gmail.com"
@@ -54,6 +58,7 @@ def get_sysprompt():
         "play_youtube_video, "
         "read_recent_emails, search_emails, send_email. "
         "set_reminder, set_reminder_in, list_reminders, cancel_reminder. "
+        "play_song_on_spotify, queue_song_on_spotify, play_playlist_on_spotify, pause_spotify, skip_spotify. "
 
         "When you need the contents of a file, ALWAYS use read_file. "
         "open_file_in_notepad and open_in_vscode only launch editors and never let you inspect file contents. "
@@ -84,7 +89,7 @@ def get_sysprompt():
         "For LeetCode problems, instantiate Solution, call the method with example inputs, and print the result. "
 
         "Use web_search whenever the user asks about current events, recent news, live information, sports, prices, weather, elections, stock prices, or anything that may have changed. "
-        "Use web_search whenever the user asks you to report on something current. "
+        "Use web_search whenever the user asks you to report on something. "
         "Never claim you lack internet access when web_search is available. "
         "Use web_fetch to read webpages returned by web_search when additional detail is needed. "
 
@@ -109,6 +114,8 @@ def get_sysprompt():
         "Use set_reminder_in for relative reminders like 'remind me in 20 minutes' — pass the text and minute count directly, do not compute a datetime yourself. "
         "Use set_reminder for anything with a specific date/time or day reference ('tomorrow at 2pm', 'next Monday'), computing the exact 'YYYY-MM-DD HH:MM' from today's date given above. "
         "Use list_reminders when the user asks what reminders are set. Use cancel_reminder when they want one removed — you may need to call list_reminders first to get its id. "
+
+        "Use play_song_on_spotify for a specific track. Use play_playlist_on_spotify when the user names a playlist, mood, or genre instead ('play my workout playlist', 'play some lofi'). Use queue_song_on_spotify to add a song without interrupting what's currently playing. All Spotify actions require Premium and Spotify already open somewhere — if a tool reports no active device, tell the user to open Spotify first rather than retrying automatically. "   
 
         "When you generate code yourself, say you generated it yourself. "
         "Never claim you copied code, searched GitHub, relied on verified sources, or used external information unless you actually used web_search or web_fetch. "
