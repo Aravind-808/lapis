@@ -56,4 +56,8 @@ TOOLS = {
     "play_playlist_on_spotify": play_playlist_on_spotify,
     "pause_spotify": pause_spotify,
     "skip_spotify": skip_spotify,
+
+    # coding tools
+    "generate_and_write_code": generate_and_write_code,
+    # "generate_code_with_coder": generate_code_with_coder,
 }
