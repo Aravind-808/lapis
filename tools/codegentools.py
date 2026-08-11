@@ -21,6 +21,9 @@ import ollama
 from config import MODEL, CODER_MODEL
 from tools.basictools import write_file
 from tools.projecttools import write_project_file
+import requests
+from config import MODEL, CODER_MODEL, OPENROUTER_API_KEY, CODER_MODEL_API, OPENROUTER_URL, CODER_MODEL_API_FALLBACK
+
 
 CODER_SYSTEM_PROMPT = (
     "You are an expert software engineer. Write correct, complete, working "
@@ -93,6 +96,73 @@ def generate_and_write_code(task_description, filename, project_name=None, subfo
         code = _call_coder_model(task_description)
     except Exception as e:
         return f"Error generating code with {CODER_MODEL}: {str(e)}"
+
+    if project_name:
+        return write_project_file(project_name, filename, code)
+    return write_file(filename, code, subfolder=subfolder)
+
+
+def _post_to_openrouter(model_id, task_description):
+    resp = requests.post(
+        OPENROUTER_URL,
+        headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}"},
+        json={
+            "model": model_id,
+            "messages": [
+                {"role": "system", "content": CODER_SYSTEM_PROMPT},
+                {"role": "user", "content": task_description},
+            ],
+            "max_tokens": 4000,
+        },
+        timeout=60,
+    )
+    if resp.status_code != 200:
+        raise RuntimeError(f"OpenRouter error {resp.status_code}: {resp.text[:300]}")
+
+    data = resp.json()
+    message = data.get("choices", [{}])[0].get("message", {})
+    content = message.get("content") or message.get("reasoning")
+    if not content:
+        raise RuntimeError(f"Empty response from {data.get('model', model_id)} — raw: {message}")
+
+    print(f"  (OpenRouter routed to: {data.get('model', model_id)})")
+    return content
+
+
+def _call_coder_model_api(task_description):
+    if not OPENROUTER_API_KEY:
+        raise RuntimeError("OPENROUTER_API_KEY is not set in .env — cloud coder requires it.")
+
+    try:
+        content = _post_to_openrouter(CODER_MODEL_API, task_description)
+    except RuntimeError as e:
+        print(f"  ({CODER_MODEL_API} failed ({e}) — falling back to {CODER_MODEL_API_FALLBACK})")
+        content = _post_to_openrouter(CODER_MODEL_API_FALLBACK, task_description)
+
+    return _strip_code_fence(content)
+
+def generate_and_write_code_api(task_description, filename, project_name=None, subfolder=""):
+    """Delegate a coding task to a cloud-hosted, much larger coder model
+    (Qwen3 Coder 480B via OpenRouter's free tier) and write its output
+    DIRECTLY to disk — same behavior as generate_and_write_code, but using
+    a far stronger model over the network instead of your local 7B model.
+    No local VRAM impact, no model swap. Free tier: 50 requests/day (1000
+    after a one-time $10 credit top-up), 20 requests/minute.
+
+    Args:
+        task_description: A clear, complete description of what code to
+                           write — same guidance as generate_and_write_code.
+        filename: The filename to write, e.g. 'routes.py'.
+        project_name: If part of a project created with create_project.
+        subfolder: For standalone files only, not project files.
+
+    Returns:
+        Confirmation message with the file path, or an error message
+    """
+    try:
+        code = _call_coder_model_api(task_description)
+    except Exception as e:
+        return f"Error generating code via OpenRouter ({CODER_MODEL_API}): {str(e)}"
 
     if project_name:
         return write_project_file(project_name, filename, code)

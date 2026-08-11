@@ -60,4 +60,5 @@ TOOLS = {
     # coding tools
     "generate_and_write_code": generate_and_write_code,
     # "generate_code_with_coder": generate_code_with_coder,
+    "generate_and_write_code_api": generate_and_write_code_api,
 }

@@ -9,6 +9,12 @@ BASE_DIR = r"D:\agent_folder"
 NOTES_DIR = r"D:\agent_folder\notes"
 OLLAMA_API_KEY = os.getenv("OLLAMA_API")
 
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+
+CODER_MODEL_API = "openai/gpt-oss-20b:free"
+CODER_MODEL_API_FALLBACK = "openrouter/free"
+
 CODER_MODEL = "qwen2.5-coder:7b"
 
 SPOTIFY_CLIENT_ID = os.getenv("SPOTIFY_CLIENT_ID")
@@ -29,8 +35,9 @@ SEARCH_DIRS = [
 ]
 
 
-def get_sysprompt():
+def get_sysprompt(use_cloud_coder=False):
     today = datetime.now().strftime("%A, %B %d, %Y")
+    coder_tool_name = "generate_and_write_code_api" if use_cloud_coder else "generate_and_write_code"
 
     return (
         "/no_think "
@@ -47,7 +54,7 @@ def get_sysprompt():
         "read_recent_emails, search_emails, send_email, "
         "set_reminder, set_reminder_in, list_reminders, cancel_reminder, "
         "play_song_on_spotify, queue_song_on_spotify, play_playlist_on_spotify, pause_spotify, skip_spotify, "
-        "generate_and_write_code. "
+        "generate_and_write_code, generate_and_write_code_api "
 
         "Always use read_file to inspect file contents — notepad/vscode only launch editors, they don't let you read. "
 
@@ -56,7 +63,7 @@ def get_sysprompt():
         "Before modifying an existing project: list_project_files first, read_project_file before editing a file you need contents of. Never rewrite an identical file twice — fix mistakes by rewriting with corrections, not looping. When done, stop and summarize — no more tool calls. "
         "For educational asks, build one coherent growing app rather than scattered examples, unless separate examples are requested. "
 
-        "ALWAYS use generate_and_write_code for any code file — scripts, LeetCode, project files, boilerplate, config. Never write code yourself or judge it 'simple enough' to skip delegation. Pass task_description + filename (+ project_name if part of a project) — it writes the file directly; do not also call write_file/write_project_file for that file. "
+        f"ALWAYS use {coder_tool_name} for any code file — scripts, LeetCode, project files, boilerplate, config. Never write code yourself or judge it 'simple enough' to skip delegation. Pass task_description + filename (+ project_name if part of a project) — it writes the file directly; do not also call write_file/write_project_file for that file. "
         "If the file depends on another file already in the project, read_project_file it first and paste the relevant imports/signatures into task_description — the coder model can't see other files itself. "
         "generate_code_with_coder (no write) only if you must inspect/combine code before deciding where it goes — rare. "
         "For LeetCode/competitive-programming: you MUST web_search first, even if confident — search '<problem> optimal approach', then write the actual technique you found (not 'solve this') into task_description. The coder model never sees your search results — only what you write into task_description reaches it. "
