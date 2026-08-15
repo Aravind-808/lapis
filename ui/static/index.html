@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lapis</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.0/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.9/purify.min.js"></script>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="dot"></span>
+        <span>Lapis</span>
+      </div>
+      <div class="controls">
+        <label class="toggle">
+          <input type="checkbox" id="coderToggle">
+          <span>Cloud coder</span>
+        </label>
+        <span class="usage" id="usage">0 in / 0 out</span>
+        <button class="btn-ghost" id="pipBtn" title="Picture-in-picture">⧉ PiP</button>
+        <button class="btn-ghost" id="clearBtn">Clear</button>
+      </div>
+    </header>
+
+    <main class="chat" id="chat"></main>
+
+    <form class="composer" id="composer">
+      <textarea id="input" placeholder="what we doin??" rows="1" autofocus></textarea>
+      <button type="submit" id="sendBtn">Send</button>
+    </form>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

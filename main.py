@@ -16,6 +16,10 @@ def main():
     elif args[0].lower() == "convo":
         run_agent_multiturn()
 
+    elif args[0].lower() == "ui":
+        from modes.ui import run_ui_mode
+        run_ui_mode()
+
     else:
         # everything else is treated as a task
         task = " ".join(args)
