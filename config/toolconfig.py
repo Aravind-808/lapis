@@ -38,6 +38,9 @@ TOOLS = {
     "search_in_browser": search_in_browser,
     "open_site_search": open_site_search,
     "play_youtube_video": play_youtube_video,
+    "open_leetcode_problem": open_leetcode_problem,
+    "open_github_repo": open_github_repo,
+    "open_github_user": open_github_user,
 
     # email tools
     "read_recent_emails": read_recent_emails,

@@ -8,11 +8,17 @@ window so the human can look at live, visual, or interactive results
 themselves — e.g. a stock chart, a live scoreboard, or an actual video.
 """
 
+import difflib
+import json
 import os
+import re
 import shutil
 import subprocess
+import time
 import webbrowser
 import urllib.parse
+
+import requests
 
 
 def _find_chrome():
@@ -47,6 +53,160 @@ def open_url_in_chrome(url):
 
     webbrowser.open(url)
     return f"Chrome not found — opened in default browser instead: {url}"
+
+
+def open_leetcode_problem(problem_name):
+    """Open a specific LeetCode problem page directly, e.g. 'Two Sum' opens
+    leetcode.com/problems/two-sum/ — not a search results page. Looks the
+    problem up against LeetCode's real problem list rather than guessing —
+    this matters for numbered references ('problem 420'), since models
+    cannot reliably recall which of ~3000 numbers maps to which title.
+    If the model's own guessed title is wrong, this corrects it. Use this
+    whenever the user names a specific LeetCode problem, instead of
+    open_site_search or a manual web_search.
+
+    Args:
+        problem_name: The problem title and/or number, e.g. 'Two Sum',
+                       '420', '420. Strong Password Checker', 'problem 76'
+
+    Returns:
+        Confirmation message with the URL opened and the verified title —
+        if the number/title didn't match anything in LeetCode's list, the
+        message says so explicitly rather than opening a guessed link
+    """
+    raw = problem_name.strip()
+    num_match = re.search(r"\d+", raw)
+    index = _load_leetcode_index()
+
+    slug = None
+    verified_title = None
+
+    if index:
+        # A leading number is ground truth — LeetCode's own list is the
+        # source of truth for number->title, never the model's guess.
+        if num_match:
+            entry = index["by_number"].get(num_match.group())
+            if entry:
+                slug = entry["slug"]
+                verified_title = entry["title"]
+
+        if not slug:
+            title_part = re.sub(r"^\s*#?\d+[\.\)]?\s*", "", raw).strip().lower()
+            slug = index["by_title"].get(title_part)
+            if slug:
+                verified_title = title_part.title()
+
+            if not slug:
+                close = difflib.get_close_matches(title_part, index["by_title"].keys(), n=1, cutoff=0.75)
+                if close:
+                    slug = index["by_title"][close[0]]
+                    verified_title = close[0].title()
+
+    if not slug:
+        return (
+            f"Couldn't find a LeetCode problem matching '{problem_name}' in LeetCode's "
+            f"problem list — not opening a guessed URL, since that's how the last one "
+            f"ended up on a 404/wrong page. Try the exact title, or check the number."
+        )
+
+    url = f"https://leetcode.com/problems/{slug}/"
+    result = open_url_in_chrome(url)
+    return f"{result} — verified title: {verified_title}"
+
+
+_LEETCODE_CACHE_TTL = 7 * 24 * 3600  # 1 week — LeetCode's problem list rarely changes
+
+
+def _leetcode_cache_path():
+    from config import BASE_DIR
+    return os.path.join(BASE_DIR, ".cache", "leetcode_problems.json")
+
+
+def _load_leetcode_index():
+    """Fetches LeetCode's full problem list (number, title, slug for every
+    problem) from its public API and caches it locally. This replaces
+    relying on the model's own memory of number->title mappings, which is
+    not reliable, and replaces naive title->slug string mangling, which
+    breaks on punctuation-heavy titles. Returns None if both the cache and
+    a fresh fetch fail (e.g. no network) — callers fall back accordingly."""
+    cache_path = _leetcode_cache_path()
+
+    try:
+        if os.path.exists(cache_path):
+            age = time.time() - os.path.getmtime(cache_path)
+            if age < _LEETCODE_CACHE_TTL:
+                with open(cache_path, "r", encoding="utf-8") as f:
+                    return json.load(f)
+    except (OSError, json.JSONDecodeError):
+        pass
+
+    try:
+        resp = requests.get("https://leetcode.com/api/problems/all/", timeout=10)
+        resp.raise_for_status()
+        data = resp.json()
+    except requests.RequestException:
+        # network unavailable — fall back to a stale cache if one exists,
+        # rather than failing outright
+        try:
+            with open(cache_path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, json.JSONDecodeError):
+            return None
+
+    by_number = {}
+    by_title = {}
+    for pair in data.get("stat_status_pairs", []):
+        stat = pair.get("stat", {})
+        num = stat.get("frontend_question_id")
+        slug = stat.get("question__title_slug")
+        title = stat.get("question__title")
+        if num is None or not slug or not title:
+            continue
+        by_number[str(num)] = {"slug": slug, "title": title}
+        by_title[title.lower()] = slug
+
+    index = {"by_number": by_number, "by_title": by_title}
+
+    try:
+        os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+        with open(cache_path, "w", encoding="utf-8") as f:
+            json.dump(index, f)
+    except OSError:
+        pass
+
+    return index
+
+
+def open_github_repo(owner, repo):
+    """Open a specific GitHub repository page directly, e.g. owner='torvalds',
+    repo='linux' opens github.com/torvalds/linux — not a search results page.
+    Use this whenever the user names both an owner/org and a repo.
+
+    Args:
+        owner: The GitHub username or org, e.g. 'facebook'
+        repo: The repository name, e.g. 'react'
+
+    Returns:
+        Confirmation message with the URL opened
+    """
+    owner = owner.strip().strip("/")
+    repo = repo.strip().strip("/")
+    url = f"https://github.com/{owner}/{repo}"
+    return open_url_in_chrome(url)
+
+
+def open_github_user(username):
+    """Open a specific GitHub user or org profile page directly.
+
+    Args:
+        username: The GitHub username or org, e.g. 'torvalds'
+
+    Returns:
+        Confirmation message with the URL opened
+    """
+    username = username.strip().strip("/")
+    url = f"https://github.com/{username}"
+    return open_url_in_chrome(url)
 
 
 def search_in_browser(query):
@@ -89,7 +249,7 @@ SITE_SEARCH_TEMPLATES = {
     "github": "https://github.com/search?q={query}",
     "stackoverflow": "https://stackoverflow.com/search?q={query}",
     "leetcode": "https://leetcode.com/search/?q={query}",
-    
+
     "huggingface": "https://huggingface.co/models?search={query}",
     "npm": "https://www.npmjs.com/search?q={query}",
     "pypi": "https://pypi.org/search/?q={query}",
@@ -103,7 +263,7 @@ SITE_SEARCH_TEMPLATES = {
     "twitter": "https://twitter.com/search?q={query}",
     "x": "https://twitter.com/search?q={query}",
 
-    # maps 
+    # maps
     "maps": "https://www.google.com/maps/search/{query}",
     "google maps": "https://www.google.com/maps/search/{query}",
 }
@@ -122,12 +282,17 @@ def open_site_search(site, query):
     """Search for something on a specific website and open the results in
     Chrome.
 
-    Use this for requests like:
+    Use this for general browsing requests without a specific named target:
       - "pull up water bottles on amazon"
       - "search python tutorials on youtube"
-      - "find react hooks on github"
       - "look up wireless earbuds on flipkart"
-      - "search qwen on huggingface"
+
+    For a NAMED, specific target, prefer the dedicated tools instead —
+    open_leetcode_problem for a named LeetCode problem, open_github_repo /
+    open_github_user for a named repo or user. For anything else specific
+    without a predictable URL, call web_search first to find the exact
+    page, then open_url_in_chrome with that URL — don't stop at a search
+    results page for something the user named specifically.
 
     Args:
         site: Website name (amazon, github, reddit, youtube, etc.)
