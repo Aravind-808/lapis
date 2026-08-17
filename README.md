@@ -64,15 +64,15 @@ That means adding something new doesn't require rebuilding the entire agent loop
 A tool generally looks like:
 
 user request
-     |
+     ->
 model decides a tool is needed
-     |
+     ->
 tool call
-     |
+     ->
 Lapis executes it
-     |
+     ->
 result goes back to the model
-     |
+     ->
 model continues
 
 This lets Lapis chain multiple tool calls together instead of just one isolated tool call per request.
@@ -145,6 +145,8 @@ you: play some kanye on spotify
 lapis:
   - searches spotify
   - starts playing
+
+(Note that due to limitations, you must have spotify web already open)
 ```
 
 ## Why
