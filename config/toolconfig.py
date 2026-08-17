@@ -53,6 +53,13 @@ TOOLS = {
     "list_reminders": list_reminders,
     "cancel_reminder": cancel_reminder,
 
+    # todo tools
+    "add_todo": add_todo,
+    "list_todos": list_todos,
+    "complete_todo": complete_todo,
+    "delete_todo": delete_todo,
+    "clear_completed_todos": clear_completed_todos,
+
     # spotify tools
     "play_song_on_spotify": play_song_on_spotify,
     "queue_song_on_spotify": queue_song_on_spotify,

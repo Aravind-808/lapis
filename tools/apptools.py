@@ -1,5 +1,6 @@
 from tools.basictools import *
 import os
+import re
 from config import BASE_DIR, NOTES_DIR
 
 
@@ -141,13 +142,88 @@ def excel_add_row(filename, row_data, subfolder="", sheet=None):
     wb.save(full_path)
     return f"Row {row_data} appended to {full_path}"
 
+_INLINE_PATTERN = re.compile(r"(\*\*.+?\*\*|\*.+?\*|_.+?_)")
+
+
+def add_inline_runs(paragraph, text):
+    """Split a line on **bold**/*italic*/_italic_ markers and add each
+    piece as its own run with the right formatting, instead of leaving
+    the literal asterisks/underscores in the text."""
+    for token in _INLINE_PATTERN.split(text):
+        if not token:
+            continue
+        if token.startswith("**") and token.endswith("**") and len(token) > 4:
+            paragraph.add_run(token[2:-2]).bold = True
+        elif token.startswith("*") and token.endswith("*") and len(token) > 2:
+            paragraph.add_run(token[1:-1]).italic = True
+        elif token.startswith("_") and token.endswith("_") and len(token) > 2:
+            paragraph.add_run(token[1:-1]).italic = True
+        else:
+            paragraph.add_run(token)
+
+
+def write_markdown_content(doc, content):
+    """Append markdown-formatted content to an open Document as real docx
+    elements: '#'/'##'/'###' become headings, '- '/'* ' become bulleted
+    list items, '1. ' becomes numbered list items, **/_ become bold/
+    italic runs. Consecutive plain-text lines with no blank line between
+    them are joined into a single paragraph, matching normal markdown
+    paragraph behavior instead of one line == one paragraph."""
+    lines = content.replace("\r\n", "\n").split("\n")
+    buffer = []
+
+    def flush():
+        if buffer:
+            p = doc.add_paragraph()
+            add_inline_runs(p, " ".join(buffer).strip())
+            buffer.clear()
+
+    for raw_line in lines:
+        stripped = raw_line.strip()
+
+        if not stripped:
+            flush()
+            continue
+
+        heading_match = re.match(r"^(#{1,3})\s+(.*)", stripped)
+        if heading_match:
+            flush()
+            level = len(heading_match.group(1))
+            doc.add_heading(heading_match.group(2).strip(), level=level)
+            continue
+
+        bullet_match = re.match(r"^[-*]\s+(.*)", stripped)
+        if bullet_match:
+            flush()
+            p = doc.add_paragraph(style="List Bullet")
+            add_inline_runs(p, bullet_match.group(1))
+            continue
+
+        numbered_match = re.match(r"^\d+[\.\)]\s+(.*)", stripped)
+        if numbered_match:
+            flush()
+            p = doc.add_paragraph(style="List Number")
+            add_inline_runs(p, numbered_match.group(1))
+            continue
+
+        if re.match(r"^-{3,}$|^\*{3,}$", stripped):
+            flush()  # horizontal rule — no direct docx equivalent, skip
+            continue
+
+        buffer.append(stripped)
+
+    flush()
+
 
 def word_create(filename, content="", subfolder=""):
     """Create a new Word document (.docx) with optional initial content.
+    Content is interpreted as markdown — '# '/'## ' headings, '- '
+    bullets, '1. ' numbered lists, **bold**, *italic* all render as real
+    Word formatting, not literal markdown characters.
 
     Args:
         filename: Just the filename e.g. report.docx
-        content: Optional initial paragraph text
+        content: Optional initial content, markdown-formatted
         subfolder: Optional subfolder
 
     Returns:
@@ -167,7 +243,7 @@ def word_create(filename, content="", subfolder=""):
 
     doc = Document()
     if content:
-        doc.add_paragraph(content)
+        write_markdown_content(doc, content)
     doc.save(full_path)
     return f"Word document created: {full_path}"
 
@@ -199,11 +275,13 @@ def word_read(filename, subfolder=""):
 
 
 def word_append(filename, text, subfolder=""):
-    """Append a new paragraph to an existing Word document.
+    """Append markdown-formatted content to an existing Word document —
+    same formatting rules as word_create (headings, bullets, bold, etc.
+    render as real Word formatting).
 
     Args:
         filename: Just the filename e.g. report.docx
-        text: The paragraph text to append
+        text: The content to append, markdown-formatted
         subfolder: Optional subfolder hint
 
     Returns:
@@ -221,9 +299,9 @@ def word_append(filename, text, subfolder=""):
         return f"Error: cannot write outside {BASE_DIR}"
 
     doc = Document(full_path)
-    doc.add_paragraph(text)
+    write_markdown_content(doc, text)
     doc.save(full_path)
-    return f"Paragraph appended to {full_path}"
+    return f"Content appended to {full_path}"
 
 
 def word_replace(filename, find, replace, subfolder=""):
