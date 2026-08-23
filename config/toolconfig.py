@@ -67,8 +67,25 @@ TOOLS = {
     "pause_spotify": pause_spotify,
     "skip_spotify": skip_spotify,
 
-    # coding tools
+    # coding tools — only one of these three is exposed to the model per
+    # session, see agent.build_active_tools / CODER_BACKEND_TOOLS
     "generate_and_write_code": generate_and_write_code,
     # "generate_code_with_coder": generate_code_with_coder,
     "generate_and_write_code_api": generate_and_write_code_api,
+    "generate_and_write_code_groq": generate_and_write_code_groq,
+
+    # code review tools
+    "review_code_file": review_code_file,
+    "review_repo": review_repo,
+    "apply_code_review": apply_code_review,
+    "list_repo_files": list_repo_files,
+
+    # git tools
+    "git_clone": git_clone,
+    "git_status": git_status,
+    "git_diff": git_diff,
+    "git_commit": git_commit,
+    "git_push": git_push,
+    "git_pull": git_pull,
+    "list_cloned_repos": list_cloned_repos,
 }

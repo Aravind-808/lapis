@@ -4,8 +4,8 @@ os.environ["OLLAMA_API_KEY"] = OLLAMA_API_KEY
 
 import ollama
 from ollama import web_fetch, web_search
-from config import MODEL, CODER_MODEL, get_sysprompt, OPENROUTER_API_KEY
-from config import TOOLS
+from config import MODEL, CODER_MODEL, get_sysprompt, OPENROUTER_API_KEY, GROQ_API_KEY, CODER_MODEL_GROQ
+from config import TOOLS, CODER_BACKEND_TOOLS
 from utilities import deploy_tool, extract_tool_calls
 
 import threading
@@ -83,15 +83,17 @@ def chat_with_spinner(messages, tools, options, keep_alive):
     return result[0]
 
 
-def build_active_tools(use_cloud_coder: bool):
+def build_active_tools(coder_backend: str):
     """Deterministically exposes exactly one of generate_and_write_code /
-    generate_and_write_code_api to the model, based on the session toggle.
-    This is enforced here, not left to the model's judgment — deploy_tool
-    still resolves both names from the full TOOLS dict regardless, so
-    nothing else depends on this filtering except what the model is
-    allowed to request on this call."""
-    excluded_name = "generate_and_write_code" if use_cloud_coder else "generate_and_write_code_api"
-    return [t for t in TOOLS.values() if t.__name__ != excluded_name] + [web_search, web_fetch]
+    generate_and_write_code_api / generate_and_write_code_groq to the
+    model, based on the session's coder_backend ('local' / 'openrouter' /
+    'groq'). Enforced here, not left to the model's judgment —
+    deploy_tool still resolves all three names from the full TOOLS dict
+    regardless, so nothing else depends on this filtering except what the
+    model is allowed to request on this call."""
+    active_name = CODER_BACKEND_TOOLS.get(coder_backend, "generate_and_write_code")
+    excluded_names = set(CODER_BACKEND_TOOLS.values()) - {active_name}
+    return [t for t in TOOLS.values() if t.__name__ not in excluded_names] + [web_search, web_fetch]
 
 
 def run_agent(task: str):
@@ -104,7 +106,7 @@ def run_agent(task: str):
     while True:
         response = chat_with_spinner(
             messages=messages,
-            tools=list(TOOLS.values()) + [web_search, web_fetch],
+            tools=build_active_tools("local"),
             options={"num_predict": 4096, "think": False, "num_ctx": CTX_LIMIT},
             keep_alive="2m",
         )
@@ -135,15 +137,19 @@ def run_agent(task: str):
 
 
 def run_agent_multiturn() -> None:
+    coder_backend = "local"
     messages = [
-        {"role": "system", "content": get_sysprompt(use_cloud_coder=False)},
+        {"role": "system", "content": get_sysprompt(coder_backend=coder_backend)},
     ]
 
     total_in = 0
     total_out = 0
-    use_cloud_coder = False
 
-    print("what we doin?? type 'exit' to quit, 'clear' to reset conversation, 'usage' to see token count, 'use api key' for cloud coder, 'use local' to switch back.\n")
+    print(
+        "what we doin?? type 'exit' to quit, 'clear' to reset conversation, "
+        "'usage' to see token count, 'use local' / 'use openrouter' / 'use groq' "
+        "to switch coder backend.\n"
+    )
 
     while True:
         try:
@@ -158,7 +164,8 @@ def run_agent_multiturn() -> None:
             print("bye")
             break
         if task.lower() == "clear":
-            messages = [{"role": "system", "content": get_sysprompt(use_cloud_coder=False)}]
+            coder_backend = "local"
+            messages = [{"role": "system", "content": get_sysprompt(coder_backend=coder_backend)}]
             total_in = 0
             total_out = 0
             print("Conversation cleared.\n")
@@ -166,17 +173,25 @@ def run_agent_multiturn() -> None:
         if task.lower() == "usage":
             print(f"Tokens so far: {total_in} in / {total_out} out\n")
             continue
-        if task.lower() == "use api key":
+        if task.lower() in ("use openrouter", "use api key"):
             if not OPENROUTER_API_KEY:
-                print("Error: OPENROUTER_API_KEY not set in .env — can't switch to cloud coder.\n")
+                print("Error: OPENROUTER_API_KEY not set in .env — can't switch to OpenRouter coder.\n")
                 continue
-            use_cloud_coder = True
-            messages[0]["content"] = get_sysprompt(use_cloud_coder=True)
-            print("Switched to cloud coder (openrouter/free). Say 'use local' to switch back.\n")
+            coder_backend = "openrouter"
+            messages[0]["content"] = get_sysprompt(coder_backend=coder_backend)
+            print("Switched to OpenRouter coder. Say 'use local' or 'use groq' to switch again.\n")
+            continue
+        if task.lower() == "use groq":
+            if not GROQ_API_KEY:
+                print("Error: GROQ_API_KEY not set in .env — can't switch to Groq coder.\n")
+                continue
+            coder_backend = "groq"
+            messages[0]["content"] = get_sysprompt(coder_backend=coder_backend)
+            print(f"Switched to Groq coder ({CODER_MODEL_GROQ}). Say 'use local' or 'use openrouter' to switch again.\n")
             continue
         if task.lower() == "use local":
-            use_cloud_coder = False
-            messages[0]["content"] = get_sysprompt(use_cloud_coder=False)
+            coder_backend = "local"
+            messages[0]["content"] = get_sysprompt(coder_backend=coder_backend)
             print(f"Switched back to local coder ({CODER_MODEL}).\n")
             continue
 
@@ -190,7 +205,7 @@ def run_agent_multiturn() -> None:
         while True:
             response = chat_with_spinner(
                 messages=messages,
-                tools=build_active_tools(use_cloud_coder),
+                tools=build_active_tools(coder_backend),
                 options={"num_predict": 4096, "think": False, "num_ctx": CTX_LIMIT, "repeat_penalty": 1.15},
                 keep_alive="10m",
             )

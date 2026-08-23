@@ -4,7 +4,7 @@ const input = document.getElementById("input");
 const sendBtn = document.getElementById("sendBtn");
 const clearBtn = document.getElementById("clearBtn");
 const pipBtn = document.getElementById("pipBtn");
-const coderToggle = document.getElementById("coderToggle");
+const coderSelect = document.getElementById("coderSelect");
 const usageEl = document.getElementById("usage");
 
 let sending = false;
@@ -233,8 +233,12 @@ async function refreshState() {
     const res = await fetch("/api/state");
     const data = await res.json();
     usageEl.textContent = `${data.total_in} in / ${data.total_out} out`;
-    coderToggle.checked = data.use_cloud_coder;
-    coderToggle.disabled = !data.openrouter_available;
+    coderSelect.value = data.coder_backend;
+
+    const openrouterOpt = coderSelect.querySelector('option[value="openrouter"]');
+    const groqOpt = coderSelect.querySelector('option[value="groq"]');
+    if (openrouterOpt) openrouterOpt.disabled = !data.openrouter_available;
+    if (groqOpt) groqOpt.disabled = !data.groq_available;
   } catch (e) {
     // server not up yet — ignore, next refresh will retry
   }
@@ -351,16 +355,22 @@ async function runClear() {
 
 clearBtn.addEventListener("click", runClear);
 
-coderToggle.addEventListener("change", async () => {
+coderSelect.addEventListener("change", async () => {
+  const previous = coderSelect.dataset.previous || "local";
+  const chosen = coderSelect.value;
+
   const res = await fetch("/api/toggle-coder", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ use_cloud_coder: coderToggle.checked }),
+    body: JSON.stringify({ coder_backend: chosen }),
   });
+
   if (!res.ok) {
-    coderToggle.checked = !coderToggle.checked;
+    coderSelect.value = previous;
     const data = await res.json();
-    addSystemNote(data.error || "Couldn't switch coder.");
+    addSystemNote(data.error || "Couldn't switch coder backend.");
+  } else {
+    coderSelect.dataset.previous = chosen;
   }
 });
 

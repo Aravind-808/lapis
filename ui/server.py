@@ -19,7 +19,7 @@ import webbrowser
 import ollama
 from flask import Flask, Response, request, send_from_directory
 
-from config import MODEL, OPENROUTER_API_KEY, get_sysprompt, TOOLS
+from config import MODEL, OPENROUTER_API_KEY, GROQ_API_KEY, get_sysprompt, TOOLS, CODER_BACKEND_TOOLS
 from utilities import deploy_tool, extract_tool_calls
 from agent import build_active_tools
 
@@ -34,8 +34,8 @@ REPEAT_LIMIT = 2
 # single-user assistant, so there's no session/auth layer here. If you
 # ever expose this beyond localhost, that assumption needs revisiting.
 state = {
-    "messages": [{"role": "system", "content": get_sysprompt(use_cloud_coder=False)}],
-    "use_cloud_coder": False,
+    "messages": [{"role": "system", "content": get_sysprompt(coder_backend="local")}],
+    "coder_backend": "local",
     "total_in": 0,
     "total_out": 0,
     "recent_calls": [],
@@ -47,6 +47,14 @@ def _sse(event, data):
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
+def _backend_available(backend):
+    if backend == "openrouter":
+        return bool(OPENROUTER_API_KEY)
+    if backend == "groq":
+        return bool(GROQ_API_KEY)
+    return True  # local always available
+
+
 @app.route("/")
 def index():
     return send_from_directory(STATIC_DIR, "index.html")
@@ -56,17 +64,19 @@ def index():
 def get_state():
     with state_lock:
         return {
-            "use_cloud_coder": state["use_cloud_coder"],
+            "coder_backend": state["coder_backend"],
             "total_in": state["total_in"],
             "total_out": state["total_out"],
             "openrouter_available": bool(OPENROUTER_API_KEY),
+            "groq_available": bool(GROQ_API_KEY),
         }
 
 
 @app.route("/api/clear", methods=["POST"])
 def clear():
     with state_lock:
-        state["messages"] = [{"role": "system", "content": get_sysprompt(state["use_cloud_coder"])}]
+        state["coder_backend"] = "local"
+        state["messages"] = [{"role": "system", "content": get_sysprompt(coder_backend="local")}]
         state["total_in"] = 0
         state["total_out"] = 0
         state["recent_calls"] = []
@@ -75,12 +85,16 @@ def clear():
 
 @app.route("/api/toggle-coder", methods=["POST"])
 def toggle_coder():
-    use_cloud = bool(request.json.get("use_cloud_coder"))
-    if use_cloud and not OPENROUTER_API_KEY:
-        return {"ok": False, "error": "OPENROUTER_API_KEY not set in .env"}, 400
+    backend = (request.json or {}).get("coder_backend", "local")
+    if backend not in CODER_BACKEND_TOOLS:
+        return {"ok": False, "error": f"Unknown coder_backend '{backend}'"}, 400
+    if not _backend_available(backend):
+        missing = "OPENROUTER_API_KEY" if backend == "openrouter" else "GROQ_API_KEY"
+        return {"ok": False, "error": f"{missing} not set in .env"}, 400
+
     with state_lock:
-        state["use_cloud_coder"] = use_cloud
-        state["messages"][0]["content"] = get_sysprompt(use_cloud)
+        state["coder_backend"] = backend
+        state["messages"][0]["content"] = get_sysprompt(coder_backend=backend)
     return {"ok": True}
 
 
@@ -133,9 +147,9 @@ def chat():
     def generate():
         with state_lock:
             state["messages"].append({"role": "user", "content": f"/no_think {user_text}"})
-            use_cloud_coder = state["use_cloud_coder"]
+            coder_backend = state["coder_backend"]
 
-        tools = build_active_tools(use_cloud_coder)
+        tools = build_active_tools(coder_backend)
         options = {"num_predict": 4096, "think": False, "num_ctx": CTX_LIMIT, "repeat_penalty": 1.15}
 
         try:

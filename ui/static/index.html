@@ -17,8 +17,12 @@
       </div>
       <div class="controls">
         <label class="toggle">
-          <input type="checkbox" id="coderToggle">
-          <span>Cloud coder</span>
+          <span>Coder</span>
+          <select id="coderSelect">
+            <option value="local">Local</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="groq">Groq</option>
+          </select>
         </label>
         <span class="usage" id="usage">0 in / 0 out</span>
         <button class="btn-ghost" id="pipBtn" title="Picture-in-picture">⧉ PiP</button>

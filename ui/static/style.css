@@ -82,6 +82,19 @@ html, body {
   accent-color: var(--white);
 }
 
+.toggle select {
+  background: var(--gray-950);
+  color: var(--gray-100);
+  border: 1px solid var(--gray-700);
+  border-radius: 5px;
+  font-size: 12px;
+  padding: 3px 6px;
+  outline: none;
+  cursor: pointer;
+}
+.toggle select:focus { border-color: var(--gray-400); }
+.toggle select option:disabled { color: var(--gray-600); }
+
 .usage {
   font-family: var(--font-mono);
   font-size: 11.5px;
