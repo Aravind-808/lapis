@@ -79,6 +79,7 @@ TOOLS = {
     "review_repo": review_repo,
     "apply_code_review": apply_code_review,
     "list_repo_files": list_repo_files,
+    "read_repo_file": read_repo_file,
 
     # git tools
     "git_clone": git_clone,

@@ -91,6 +91,34 @@ def list_repo_files(repo_name):
             lines.append(rel)
     return "\n".join(lines) if lines else "Repo is empty."
 
+def read_repo_file(repo_name, filepath):
+    """Read the raw text content of ONE file inside a cloned repo. Use
+    this whenever you just need to SEE what's in a file — to explain it,
+    summarize it, or decide what to change — not to get review feedback.
+    This is the repo equivalent of read_file/read_project_file; those
+    tools cannot see inside a cloned repo, only this one can.
+
+    Args:
+        repo_name: The repo folder name (from git_clone), e.g.
+                   'basic-search-engine'
+        filepath: Path to the file relative to the repo root, e.g.
+                  'nlp/stemming.py'
+
+    Returns:
+        The file's full text content, or an error message
+    """
+    repo_root, full_path = _resolve_repo_path(repo_name, filepath)
+    if not repo_root:
+        return f"Error: '{filepath}' escapes the repo folder"
+    if not os.path.exists(repo_root):
+        return f"Error: repo '{repo_name}' not found. Call git_clone first."
+    if not full_path or not os.path.exists(full_path):
+        return f"Error: {filepath} not found in repo '{repo_name}'. Call list_repo_files to check the exact path."
+
+    content, err = _read_capped(full_path, max_chars=20000)
+    if err:
+        return err
+    return content
 
 def review_code_file(filepath, repo_name="", instructions="", backend="groq"):
     """Send ONE file to a cloud coder model for review. Works on a file

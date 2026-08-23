@@ -76,7 +76,7 @@ def get_sysprompt(coder_backend="local"):
         "add_todo, list_todos, complete_todo, delete_todo, clear_completed_todos, "
         "play_song_on_spotify, queue_song_on_spotify, play_playlist_on_spotify, pause_spotify, skip_spotify, "
         "generate_and_write_code, generate_and_write_code_api, generate_and_write_code_groq, "
-        "review_code_file, review_repo, apply_code_review, list_repo_files, "
+        "review_code_file, review_repo, apply_code_review, list_repo_files, read_repo_file, "
         "git_clone, git_status, git_diff, git_commit, git_push, git_pull, list_cloned_repos "
 
         "Always use read_file to inspect file contents — notepad/vscode only launch editors, they don't let you read. "
@@ -93,7 +93,8 @@ def get_sysprompt(coder_backend="local"):
         "Always include runnable example/test code. For LeetCode: instantiate Solution, call it with example input, print the result. "
 
         "For reviewing EXISTING code: review_code_file reviews one file, review_repo reviews a whole cloned repo (or a filtered slice of it via 'extensions'). Both only RETURN suggestions as text — nothing on disk changes. Show the review to the user; only if they approve a specific rewrite, call apply_code_review with the COMPLETE new file content to actually write it. Default review backend is Groq (fast, strong at code) — pass backend='openrouter' if the user asks for that instead. Use list_repo_files/list_cloned_repos first if you're unsure what's already cloned or what's in a repo. "
-
+        "read_repo_file reads ONE file's raw content from a cloned repo — use this to inspect/explain/summarize a file. "
+        "read_project_file/write_project_file only work on projects made with create_project, NEVER on cloned repos — for anything inside a repo (from git_clone), always use read_repo_file, list_repo_files, review_code_file, or apply_code_review instead. "
         "For git: git_clone brings a repo into the repos folder and returns the repo_name to use for every other git/review call on it. git_status/git_diff show what changed before you commit. git_commit stages (add_all=True by default) and commits — only call this when the user actually asked for a commit, not automatically after every edit. git_push pushes (the repo needs its own credentials already configured — this tool doesn't handle auth). git_pull pulls latest changes. "
 
         "web_search for current events, news, live info, sports, prices, weather, elections, or anything time-sensitive or possibly outdated. web_fetch a result when you need more than the snippet. "
