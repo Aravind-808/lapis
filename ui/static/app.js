@@ -6,6 +6,9 @@ const clearBtn = document.getElementById("clearBtn");
 const pipBtn = document.getElementById("pipBtn");
 const coderSelect = document.getElementById("coderSelect");
 const usageEl = document.getElementById("usage");
+const toolsBtn = document.getElementById("toolsBtn");
+const toolsPanel = document.getElementById("toolsPanel");
+const toolsPanelList = document.getElementById("toolsPanelList");
 
 let sending = false;
 
@@ -35,32 +38,34 @@ async function openPip() {
   const style = pipDoc.createElement("style");
   style.textContent = `
     * { box-sizing: border-box; }
-    html, body { height: 100%; margin: 0; background: #000; color: #e8e8e8;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    html, body { height: 100%; margin: 0; background: #0a0e1a; color: #f5f7fa;
+      font-family: "Merriweather", Georgia, serif; }
     .pip-wrap { display: flex; flex-direction: column; height: 100vh; font-size: 13px; }
     .pip-header { display: flex; align-items: center; gap: 6px; padding: 8px 10px;
-      border-bottom: 1px solid #2b2b2b; font-weight: 600; flex-shrink: 0; }
-    .pip-dot { width: 6px; height: 6px; border-radius: 50%; background: #fff; }
-    .pip-status { margin-left: auto; color: #8f8f8f; font-weight: 400; font-size: 11px; }
-    .pip-body { flex: 1; overflow-y: auto; padding: 10px; line-height: 1.5; }
+      border-bottom: 1px solid #1f2c44; font-family: "Playfair Display", Georgia, serif;
+      font-style: italic; font-weight: 600; flex-shrink: 0; }
+    .pip-dot { width: 6px; height: 6px; border-radius: 50%; background: #7ea6e0; }
+    .pip-status { margin-left: auto; color: #6b7a94; font-weight: 400; font-style: normal; font-size: 11px; }
+    .pip-body { flex: 1; overflow-y: auto; padding: 10px; line-height: 1.6; }
     .pip-body p { margin: 0 0 8px; }
     .pip-body p:last-child { margin-bottom: 0; }
-    .pip-body strong { color: #fff; }
-    .pip-body em { color: #b3b3b3; }
+    .pip-body strong { color: #7ea6e0; }
+    .pip-body em { color: #a9b4c4; }
     .pip-body ul, .pip-body ol { margin: 0 0 8px; padding-left: 18px; }
     .pip-body li { margin: 2px 0; }
     .pip-body code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px;
-      background: #141414; border: 1px solid #2b2b2b; padding: 1px 4px; border-radius: 3px; }
-    .pip-body pre { background: #0d0d0d; border: 1px solid #2b2b2b; border-radius: 6px;
+      background: #16213a; border: 1px solid #1f2c44; padding: 1px 4px; border-radius: 3px; }
+    .pip-body pre { background: #121a2b; border: 1px solid #1f2c44; border-radius: 6px;
       padding: 8px 10px; overflow-x: auto; margin: 0 0 8px; }
     .pip-body pre code { background: none; border: none; padding: 0; font-size: 11.5px; }
-    .pip-body h1, .pip-body h2, .pip-body h3 { font-size: 13.5px; color: #fff; margin: 10px 0 4px; }
-    .pip-body blockquote { margin: 0 0 8px; padding: 0 10px; border-left: 2px solid #3d3d3d; color: #8f8f8f; }
-    .pip-body a { color: #fff; border-bottom: 1px solid #6b6b6b; text-decoration: none; }
-    .pip-composer { border-top: 1px solid #2b2b2b; padding: 8px; flex-shrink: 0; }
-    .pip-composer input { width: 100%; background: #0d0d0d; border: 1px solid #2b2b2b;
-      color: #e8e8e8; padding: 8px 10px; border-radius: 8px; font-size: 13px; outline: none; }
-    .pip-composer input:focus { border-color: #6b6b6b; }
+    .pip-body h1, .pip-body h2, .pip-body h3 { font-family: "Playfair Display", Georgia, serif;
+      font-size: 13.5px; color: #f5f7fa; margin: 10px 0 4px; }
+    .pip-body blockquote { margin: 0 0 8px; padding: 0 10px; border-left: 2px solid #2f5fa8; color: #a9b4c4; }
+    .pip-body a { color: #7ea6e0; border-bottom: 1px solid #2f5fa8; text-decoration: none; }
+    .pip-composer { border-top: 1px solid #1f2c44; padding: 8px; flex-shrink: 0; }
+    .pip-composer input { width: 100%; background: #121a2b; border: 1px solid #1f2c44;
+      color: #f5f7fa; padding: 8px 10px; border-radius: 8px; font-size: 13px; outline: none; font-family: "Merriweather", Georgia, serif; }
+    .pip-composer input:focus { border-color: #7ea6e0; }
   `;
   pipDoc.head.appendChild(style);
 
@@ -147,49 +152,117 @@ function addUserMessage(text) {
 
 marked.setOptions({ breaks: true, gfm: true });
 
-// Raw markdown source per in-flight assistant message, keyed by element —
-// we re-render the whole message from source on each token rather than
-// appending text nodes, since markdown structure (e.g. a list, a code
-// fence) can only be resolved once enough of it has streamed in.
+// Raw markdown source per in-flight assistant message, keyed by element.
 const rawBuffers = new WeakMap();
+
+// How many raw characters have already been "committed" — parsed into
+// real markdown HTML — for a given message element. Everything past this
+// point is still live/uncommitted and shown as plain fading-in text.
+const committedLens = new WeakMap();
+
+// Re-rendering the ENTIRE message from scratch on every single token (the
+// old approach) replaces the whole DOM tree each time, which browsers
+// can't animate — text just pops in instantly, hence the "choppy" look.
+//
+// Instead, each message is split into two regions:
+//   .md-committed — fully parsed markdown HTML, only re-rendered at safe
+//                   boundaries (a blank line), so already-shown text is
+//                   left alone and doesn't flicker.
+//   .md-live      — the current in-progress line/paragraph, shown as
+//                   plain text. Each token gets its own brand-new <span>
+//                   with a CSS fade-in — since these are genuinely new
+//                   nodes (not replacements), the browser actually
+//                   animates them, which is what gives the Gemini-style
+//                   reveal.
+//
+// A commit is deliberately withheld while inside an unclosed ``` fence,
+// so a code block never gets parsed half-finished and rendered broken —
+// it waits for the closing fence (or the end of the message).
+const MAX_LIVE_CHARS = 400; // safety flush for long fence-free stretches with no blank line
 
 function startAssistantMessage() {
   const el = document.createElement("div");
   el.className = "msg assistant";
   const content = document.createElement("span");
   content.className = "md-content";
+  const committed = document.createElement("span");
+  committed.className = "md-committed";
+  const live = document.createElement("span");
+  live.className = "md-live";
+  content.appendChild(committed);
+  content.appendChild(live);
   const cursor = document.createElement("span");
   cursor.className = "cursor";
   el.appendChild(content);
   el.appendChild(cursor);
   chat.appendChild(el);
   rawBuffers.set(el, "");
+  committedLens.set(el, 0);
   scrollToBottom();
   return el;
 }
 
-function renderMarkdown(el) {
+function renderCommitted(el, committedRaw) {
+  const committedEl = el.querySelector(".md-committed");
+  const html = marked.parse(committedRaw);
+  committedEl.innerHTML = DOMPurify.sanitize(html);
+}
+
+function rebuildLiveTail(el, tailRaw) {
+  const live = el.querySelector(".md-live");
+  live.innerHTML = "";
+  if (tailRaw) {
+    const tok = document.createElement("span");
+    tok.className = "tok-fade";
+    tok.textContent = tailRaw;
+    live.appendChild(tok);
+  }
+}
+
+function maybeCommit(el) {
   const raw = rawBuffers.get(el) || "";
-  const content = el.querySelector(".md-content");
-  const html = marked.parse(raw);
-  content.innerHTML = DOMPurify.sanitize(html);
+  const committedLen = committedLens.get(el) || 0;
+  const uncommitted = raw.slice(committedLen);
+
+  const fencesSoFar = (raw.match(/```/g) || []).length;
+  if (fencesSoFar % 2 === 1) return; // inside an open code fence — wait for it to close
+
+  const boundary = uncommitted.lastIndexOf("\n\n");
+  const forceFlush = uncommitted.length > MAX_LIVE_CHARS;
+  if (boundary === -1 && !forceFlush) return;
+
+  const newCommittedLen = boundary === -1 ? raw.length : committedLen + boundary + 2;
+  committedLens.set(el, newCommittedLen);
+  renderCommitted(el, raw.slice(0, newCommittedLen));
+  rebuildLiveTail(el, raw.slice(newCommittedLen));
 }
 
 function appendToken(el, text) {
   const updated = (rawBuffers.get(el) || "") + text;
   rawBuffers.set(el, updated);
-  renderMarkdown(el);
+
+  const live = el.querySelector(".md-live");
+  const tok = document.createElement("span");
+  tok.className = "tok-fade";
+  tok.textContent = text;
+  live.appendChild(tok);
+
+  maybeCommit(el);
   scrollToBottom();
   syncPipBody(updated); // mirror the live text into the PiP window, if open
 }
 
 function finishAssistantMessage(el) {
-  renderMarkdown(el);
+  const raw = rawBuffers.get(el) || "";
+  committedLens.set(el, raw.length);
+  renderCommitted(el, raw); // final full parse — guarantees correct formatting once done
+  rebuildLiveTail(el, "");
+
   const cursor = el.querySelector(".cursor");
   if (cursor) cursor.remove();
-  const raw = rawBuffers.get(el) || "";
   if (!raw.trim()) el.remove();
   rawBuffers.delete(el);
+  committedLens.delete(el);
   syncPipStatus("done");
 }
 
@@ -243,6 +316,75 @@ async function refreshState() {
     // server not up yet — ignore, next refresh will retry
   }
 }
+
+// ---------------------------------------------------------------------
+// Tool-category dropdown — lets the user pick which categories of tools
+// (files, spotify, git, etc.) are exposed to the model this session.
+// Logos are placeholders for now (see .tool-logo-placeholder in CSS);
+// swap in real icons per category later without touching this logic.
+// ---------------------------------------------------------------------
+
+async function loadToolCategories() {
+  try {
+    const res = await fetch("/api/tool-categories");
+    const data = await res.json();
+    renderToolCategories(data.categories, data.active);
+  } catch (e) {
+    // server not up yet — ignore, next call will retry
+  }
+}
+
+function renderToolCategories(categories, active) {
+  const activeSet = new Set(active);
+  toolsPanelList.innerHTML = "";
+
+  categories.forEach((cat) => {
+    const row = document.createElement("label");
+    row.className = "tool-option";
+
+    const logo = document.createElement("span");
+    logo.className = "tool-logo-placeholder"; // TODO: replace with real icon per category
+
+    const text = document.createElement("span");
+    text.className = "tool-option-label";
+    text.textContent = cat.label;
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = cat.id;
+    checkbox.checked = activeSet.has(cat.id);
+    checkbox.addEventListener("change", onToolCategoryChange);
+
+    row.appendChild(logo);
+    row.appendChild(text);
+    row.appendChild(checkbox);
+    toolsPanelList.appendChild(row);
+  });
+}
+
+async function onToolCategoryChange() {
+  const checked = Array.from(
+    toolsPanelList.querySelectorAll('input[type="checkbox"]:checked')
+  ).map((cb) => cb.value);
+
+  await fetch("/api/toggle-categories", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ categories: checked }),
+  });
+}
+
+toolsBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  toolsPanel.hidden = !toolsPanel.hidden;
+});
+
+// close the panel on an outside click, but not on clicks inside it
+document.addEventListener("click", (e) => {
+  if (!toolsPanel.hidden && !toolsPanel.contains(e.target) && e.target !== toolsBtn) {
+    toolsPanel.hidden = true;
+  }
+});
 
 function setSending(state) {
   sending = state;
@@ -351,6 +493,7 @@ async function runClear() {
   chat.innerHTML = "";
   closePip();
   refreshState();
+  loadToolCategories(); // categories reset to defaults server-side on clear
 }
 
 clearBtn.addEventListener("click", runClear);
@@ -375,3 +518,4 @@ coderSelect.addEventListener("change", async () => {
 });
 
 refreshState();
+loadToolCategories();

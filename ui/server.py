@@ -19,7 +19,10 @@ import webbrowser
 import ollama
 from flask import Flask, Response, request, send_from_directory
 
-from config import MODEL, OPENROUTER_API_KEY, GROQ_API_KEY, get_sysprompt, TOOLS, CODER_BACKEND_TOOLS
+from config import (
+    MODEL, OPENROUTER_API_KEY, GROQ_API_KEY, get_sysprompt, TOOLS,
+    CODER_BACKEND_TOOLS, TOOL_CATEGORIES, TOOL_CATEGORY_META, DEFAULT_CATEGORIES,
+)
 from utilities import deploy_tool, extract_tool_calls
 from agent import build_active_tools
 
@@ -36,6 +39,7 @@ REPEAT_LIMIT = 2
 state = {
     "messages": [{"role": "system", "content": get_sysprompt(coder_backend="local")}],
     "coder_backend": "local",
+    "active_categories": set(DEFAULT_CATEGORIES),
     "total_in": 0,
     "total_out": 0,
     "recent_calls": [],
@@ -65,6 +69,7 @@ def get_state():
     with state_lock:
         return {
             "coder_backend": state["coder_backend"],
+            "active_categories": sorted(state["active_categories"]),
             "total_in": state["total_in"],
             "total_out": state["total_out"],
             "openrouter_available": bool(OPENROUTER_API_KEY),
@@ -72,10 +77,36 @@ def get_state():
         }
 
 
+@app.route("/api/tool-categories")
+def get_tool_categories():
+    """Returns the full category catalog (id/label/logo placeholder) plus
+    which ones are currently active, so the composer dropdown can render
+    itself without hardcoding the category list client-side."""
+    with state_lock:
+        active = sorted(state["active_categories"])
+    return {"categories": TOOL_CATEGORY_META, "active": active}
+
+
+@app.route("/api/toggle-categories", methods=["POST"])
+def toggle_categories():
+    """Replaces the active tool-category set wholesale with whatever the
+    dropdown currently has checked. Unknown ids are silently dropped
+    rather than erroring, since the frontend and TOOL_CATEGORIES should
+    always agree — but a stale client shouldn't be able to smuggle in an
+    unrecognized category name."""
+    categories = (request.json or {}).get("categories", [])
+    valid = set(TOOL_CATEGORIES.keys())
+    selected = {c for c in categories if c in valid}
+    with state_lock:
+        state["active_categories"] = selected
+    return {"ok": True, "active": sorted(selected)}
+
+
 @app.route("/api/clear", methods=["POST"])
 def clear():
     with state_lock:
         state["coder_backend"] = "local"
+        state["active_categories"] = set(DEFAULT_CATEGORIES)
         state["messages"] = [{"role": "system", "content": get_sysprompt(coder_backend="local")}]
         state["total_in"] = 0
         state["total_out"] = 0
@@ -148,8 +179,10 @@ def chat():
         with state_lock:
             state["messages"].append({"role": "user", "content": f"/no_think {user_text}"})
             coder_backend = state["coder_backend"]
+            active_categories = set(state["active_categories"])
 
-        tools = build_active_tools(coder_backend)
+        tools = build_active_tools(coder_backend, active_categories)
+        allowed_names = {t.__name__ for t in tools}
         options = {"num_predict": 4096, "think": False, "num_ctx": CTX_LIMIT, "repeat_penalty": 1.15}
 
         try:
@@ -180,7 +213,7 @@ def chat():
                     if fake_calls:
                         for name, args in fake_calls:
                             yield _sse("tool_call", {"name": name, "args": args})
-                            result = deploy_tool(name, args)
+                            result = deploy_tool(name, args, allowed_names=allowed_names)
                             with state_lock:
                                 state["messages"].append({"role": "tool", "content": result})
                             yield _sse("tool_result", {"name": name, "result": str(result)[:2000]})
@@ -214,7 +247,7 @@ def chat():
                         continue
 
                     yield _sse("tool_call", {"name": name, "args": args})
-                    result = deploy_tool(name, args)
+                    result = deploy_tool(name, args, allowed_names=allowed_names)
                     with state_lock:
                         state["messages"].append({"role": "tool", "content": result})
                     yield _sse("tool_result", {"name": name, "result": str(result)[:2000]})

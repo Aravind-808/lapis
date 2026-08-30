@@ -5,7 +5,7 @@ os.environ["OLLAMA_API_KEY"] = OLLAMA_API_KEY
 import ollama
 from ollama import web_fetch, web_search
 from config import MODEL, CODER_MODEL, get_sysprompt, OPENROUTER_API_KEY, GROQ_API_KEY, CODER_MODEL_GROQ
-from config import TOOLS, CODER_BACKEND_TOOLS
+from config import TOOLS, CODER_BACKEND_TOOLS, TOOL_CATEGORIES, DEFAULT_CATEGORIES
 from utilities import deploy_tool, extract_tool_calls
 
 import threading
@@ -83,17 +83,37 @@ def chat_with_spinner(messages, tools, options, keep_alive):
     return result[0]
 
 
-def build_active_tools(coder_backend: str):
-    """Deterministically exposes exactly one of generate_and_write_code /
-    generate_and_write_code_api / generate_and_write_code_groq to the
-    model, based on the session's coder_backend ('local' / 'openrouter' /
-    'groq'). Enforced here, not left to the model's judgment —
-    deploy_tool still resolves all three names from the full TOOLS dict
-    regardless, so nothing else depends on this filtering except what the
-    model is allowed to request on this call."""
-    active_name = CODER_BACKEND_TOOLS.get(coder_backend, "generate_and_write_code")
-    excluded_names = set(CODER_BACKEND_TOOLS.values()) - {active_name}
-    return [t for t in TOOLS.values() if t.__name__ not in excluded_names] + [web_search, web_fetch]
+def build_active_tools(coder_backend: str, active_categories=None):
+    """Builds the tool list actually exposed to the model this turn.
+
+    Filters on two axes:
+      1. Coder backend — exactly one of generate_and_write_code /
+         generate_and_write_code_api / generate_and_write_code_groq stays,
+         per CODER_BACKEND_TOOLS, same as before.
+      2. Tool categories — only tools belonging to an active category are
+         included at all. This is the actual token-shaving part: a tool
+         that's filtered out here never gets its docstring/schema sent to
+         the model, instead of always paying for every tool's schema on
+         every single turn regardless of whether the session ever touches
+         Spotify, git, etc.
+
+    active_categories defaults to DEFAULT_CATEGORIES if not given.
+    web_search/web_fetch are always appended — not gated behind a
+    category toggle.
+    """
+    if active_categories is None:
+        active_categories = DEFAULT_CATEGORIES
+
+    active_coder_name = CODER_BACKEND_TOOLS.get(coder_backend, "generate_and_write_code")
+    excluded_coder_names = set(CODER_BACKEND_TOOLS.values()) - {active_coder_name}
+
+    allowed_names = set()
+    for cat in active_categories:
+        allowed_names.update(TOOL_CATEGORIES.get(cat, []))
+    allowed_names -= excluded_coder_names
+
+    tools = [t for t in TOOLS.values() if t.__name__ in allowed_names]
+    return tools + [web_search, web_fetch]
 
 
 def run_agent(task: str):
@@ -103,10 +123,17 @@ def run_agent(task: str):
         {"role": "user", "content": f"/no_think {task}"},
     ]
 
+    # Single-shot CLI invocation (`lapis "do x"`) has no interactive
+    # session to toggle categories in — always runs with the defaults.
+    active_categories = set(DEFAULT_CATEGORIES)
+
     while True:
+        tools = build_active_tools("local", active_categories)
+        allowed_names = {t.__name__ for t in tools}
+
         response = chat_with_spinner(
             messages=messages,
-            tools=build_active_tools("local"),
+            tools=tools,
             options={"num_predict": 4096, "think": False, "num_ctx": CTX_LIMIT},
             keep_alive="2m",
         )
@@ -119,7 +146,7 @@ def run_agent(task: str):
                 name = call.function.name
                 args = call.function.arguments
                 console.print(f"[dim]⚙ {name}({args})[/dim]")
-                result = deploy_tool(name, args)
+                result = deploy_tool(name, args, allowed_names=allowed_names)
                 messages.append({"role": "tool", "content": result})
 
         else:
@@ -127,7 +154,7 @@ def run_agent(task: str):
             if calls:
                 for name, args in calls:
                     console.print(f"[dim]⚙ [FAKE] {name}({args})[/dim]")
-                    result = deploy_tool(name, args)
+                    result = deploy_tool(name, args, allowed_names=allowed_names)
                     messages.append({"role": "tool", "content": result})
                 continue
             console.print(Markdown(msg.content))
@@ -136,8 +163,16 @@ def run_agent(task: str):
     ollama.chat(model=MODEL, messages=[], keep_alive=0)
 
 
+def _print_category_help():
+    console.print("\n[bold]Tool categories:[/bold]")
+    for cat, names in TOOL_CATEGORIES.items():
+        console.print(f"  [cyan]{cat:<11}[/cyan] — {', '.join(names)}")
+    console.print()
+
+
 def run_agent_multiturn() -> None:
     coder_backend = "local"
+    active_categories = set(DEFAULT_CATEGORIES)
     messages = [
         {"role": "system", "content": get_sysprompt(coder_backend=coder_backend)},
     ]
@@ -148,7 +183,9 @@ def run_agent_multiturn() -> None:
     print(
         "what we doin?? type 'exit' to quit, 'clear' to reset conversation, "
         "'usage' to see token count, 'use local' / 'use openrouter' / 'use groq' "
-        "to switch coder backend.\n"
+        "to switch coder backend, 'tools' to see active/available tool categories, "
+        "'enable <category>' / 'disable <category>' to change which tools are exposed "
+        "to the model this session, 'help' for the full command list.\n"
     )
 
     while True:
@@ -160,20 +197,73 @@ def run_agent_multiturn() -> None:
 
         if not task:
             continue
-        if task.lower() in ("exit", "quit", "q"):
+
+        low = task.lower()
+
+        if low in ("exit", "quit", "q"):
             print("bye")
             break
-        if task.lower() == "clear":
+
+        if low == "clear":
             coder_backend = "local"
+            active_categories = set(DEFAULT_CATEGORIES)
             messages = [{"role": "system", "content": get_sysprompt(coder_backend=coder_backend)}]
             total_in = 0
             total_out = 0
             print("Conversation cleared.\n")
             continue
-        if task.lower() == "usage":
+
+        if low == "usage":
             print(f"Tokens so far: {total_in} in / {total_out} out\n")
             continue
-        if task.lower() in ("use openrouter", "use api key"):
+
+        if low == "help":
+            print(
+                "Commands:\n"
+                "  exit / quit / q      — quit Lapis\n"
+                "  clear                — reset conversation, coder backend, and tool categories\n"
+                "  usage                — show token usage so far\n"
+                "  use local            — switch coder backend to local qwen2.5-coder:7b\n"
+                "  use openrouter       — switch coder backend to OpenRouter (needs OPENROUTER_API_KEY)\n"
+                "  use groq             — switch coder backend to Groq (needs GROQ_API_KEY)\n"
+                "  tools                — list active and available tool categories\n"
+                "  enable <category>    — add a tool category to this session\n"
+                "  disable <category>   — remove a tool category from this session\n"
+                "  help                 — show this message\n"
+            )
+            _print_category_help()
+            print(f"Currently active categories: {sorted(active_categories)}\n")
+            continue
+
+        if low == "tools":
+            print(f"Active categories:    {sorted(active_categories)}")
+            print(f"Available categories: {sorted(TOOL_CATEGORIES.keys())}")
+            print("Use 'enable <category>' / 'disable <category>' to change this, or 'help' for details.\n")
+            continue
+
+        if low.startswith("enable "):
+            cat = low[len("enable "):].strip()
+            if cat not in TOOL_CATEGORIES:
+                print(f"Unknown category '{cat}'. Available: {sorted(TOOL_CATEGORIES.keys())}\n")
+            elif cat in active_categories:
+                print(f"'{cat}' is already enabled.\n")
+            else:
+                active_categories.add(cat)
+                print(f"Enabled '{cat}'. Active categories: {sorted(active_categories)}\n")
+            continue
+
+        if low.startswith("disable "):
+            cat = low[len("disable "):].strip()
+            if cat not in TOOL_CATEGORIES:
+                print(f"Unknown category '{cat}'. Available: {sorted(TOOL_CATEGORIES.keys())}\n")
+            elif cat not in active_categories:
+                print(f"'{cat}' is already disabled.\n")
+            else:
+                active_categories.discard(cat)
+                print(f"Disabled '{cat}'. Active categories: {sorted(active_categories)}\n")
+            continue
+
+        if low in ("use openrouter", "use api key"):
             if not OPENROUTER_API_KEY:
                 print("Error: OPENROUTER_API_KEY not set in .env — can't switch to OpenRouter coder.\n")
                 continue
@@ -181,7 +271,7 @@ def run_agent_multiturn() -> None:
             messages[0]["content"] = get_sysprompt(coder_backend=coder_backend)
             print("Switched to OpenRouter coder. Say 'use local' or 'use groq' to switch again.\n")
             continue
-        if task.lower() == "use groq":
+        if low == "use groq":
             if not GROQ_API_KEY:
                 print("Error: GROQ_API_KEY not set in .env — can't switch to Groq coder.\n")
                 continue
@@ -189,7 +279,7 @@ def run_agent_multiturn() -> None:
             messages[0]["content"] = get_sysprompt(coder_backend=coder_backend)
             print(f"Switched to Groq coder ({CODER_MODEL_GROQ}). Say 'use local' or 'use openrouter' to switch again.\n")
             continue
-        if task.lower() == "use local":
+        if low == "use local":
             coder_backend = "local"
             messages[0]["content"] = get_sysprompt(coder_backend=coder_backend)
             print(f"Switched back to local coder ({CODER_MODEL}).\n")
@@ -203,9 +293,12 @@ def run_agent_multiturn() -> None:
         REPEAT_LIMIT = 2  # allow the same call twice, block the 3rd
 
         while True:
+            tools = build_active_tools(coder_backend, active_categories)
+            allowed_names = {t.__name__ for t in tools}
+
             response = chat_with_spinner(
                 messages=messages,
-                tools=build_active_tools(coder_backend),
+                tools=tools,
                 options={"num_predict": 4096, "think": False, "num_ctx": CTX_LIMIT, "repeat_penalty": 1.15},
                 keep_alive="10m",
             )
@@ -250,7 +343,7 @@ def run_agent_multiturn() -> None:
                         continue
 
                     console.print(f"[dim]⚙ {name}({args})[/dim]")
-                    result = deploy_tool(name, args)
+                    result = deploy_tool(name, args, allowed_names=allowed_names)
 
                     console.print("[cyan]----- TOOL RETURN -----[/cyan]")
                     print(repr(result))
@@ -290,7 +383,7 @@ def run_agent_multiturn() -> None:
                         continue
 
                     console.print(f"[dim]⚙ [FAKE] {name}({args})[/dim]")
-                    result = deploy_tool(name, args)
+                    result = deploy_tool(name, args, allowed_names=allowed_names)
                     messages.append({"role": "tool", "content": result})
                 continue
 

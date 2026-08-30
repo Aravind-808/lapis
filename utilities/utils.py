@@ -41,7 +41,10 @@ def confirm_risky(name, args):
     return input("Allow? (y/n): ").strip().lower() == "y"
 
 
-def deploy_tool(name, args):
+def deploy_tool(name, args, allowed_names=None):
+    if allowed_names is not None and name not in allowed_names and name not in BUILTIN_TOOLS:
+        return f"Error: '{name}' isn't enabled right now — enable its tool category first."
+
     if name in BUILTIN_TOOLS:
         try:
             result = BUILTIN_TOOLS[name](**args)
@@ -58,10 +61,6 @@ def deploy_tool(name, args):
         if not confirm_risky(name, args):
             return "User denied this action."
 
-    # NOTE: this used to have no exception handling at all — a single bad
-    # or missing argument from the model (e.g. open_file_in_notepad({}))
-    # would crash the entire session instead of just failing that one
-    # tool call. Now it's caught and fed back to the model so it can retry.
     try:
         result = TOOLS[name](**args)
     except TypeError as e:
