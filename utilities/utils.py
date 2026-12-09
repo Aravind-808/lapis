@@ -1,6 +1,31 @@
-from config import DANGEROUS_KEYWORDS
-from config import TOOLS
+import os
 from ollama import web_fetch, web_search
+from config import DANGEROUS_KEYWORDS, TOOLS, CODER_BACKEND_TOOLS
+
+CODE_EXTS = {".py", ".js", ".ts", ".tsx", ".jsx", ".java", ".c", ".cpp",
+             ".go", ".rs", ".cs", ".rb", ".php", ".sql", ".html", ".css"}
+CODER_TOOL_NAMES = set(CODER_BACKEND_TOOLS.values())
+
+
+def _coder_redirect(name, args, allowed_names):
+    if name not in ("write_file", "write_project_file"):
+        return None
+    filename = str(args.get("filename", ""))
+    if os.path.splitext(filename)[1].lower() not in CODE_EXTS:
+        return None
+    active = (allowed_names or set()) & CODER_TOOL_NAMES
+    if not active:
+        return None                      # coding is off, so nothing to redirect to
+    extra = ""
+    if args.get("project_name"):
+        extra = f", project_name='{args['project_name']}'"
+    elif args.get("subfolder"):
+        extra = f", subfolder='{args['subfolder']}'"
+    return (
+        f"Error: do not write code files yourself. Call {next(iter(active))} with "
+        f"task_description (what the code must do, plus the approach) and "
+        f"filename='{filename}'{extra}. It writes the file for you."
+    )
 
 BUILTIN_TOOLS = {
     "web_search": web_search,
@@ -45,6 +70,9 @@ def deploy_tool(name, args, allowed_names=None):
     if allowed_names is not None and name not in allowed_names and name not in BUILTIN_TOOLS:
         return f"Error: '{name}' isn't enabled right now — enable its tool category first."
 
+    redirect = _coder_redirect(name, args, allowed_names)
+    if redirect:
+        return redirect
     if name in BUILTIN_TOOLS:
         try:
             result = BUILTIN_TOOLS[name](**args)

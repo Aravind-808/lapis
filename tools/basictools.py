@@ -42,14 +42,19 @@ def write_file(filename, content, subfolder=""):
     if not _is_inside_base(full_path):
         return f"Error: cannot write outside {BASE_DIR}"
 
-    # NOTE: this used to do content.replace("\\n", "\n").replace("\\t", "\t")
-    # here, which blindly turned every literal backslash-n in the content
-    # into a real newline — including \n escape sequences that were meant
-    # to stay literal inside a Python string (e.g. f"\nTasks..."). That
-    # broke single-line strings into invalid multi-line ones and produced
-    # SyntaxErrors in generated code. Ollama's JSON parsing already decodes
-    # real structural newlines correctly before this function ever sees the
-    # content, so the replace was unnecessary and actively harmful. Removed.
+    # Small models sometimes double-escape a file: the content arrives with
+    # literal backslash-n sequences instead of real newlines (sometimes mixed
+    # with a few real ones). Blindly replacing every "\\n" breaks legitimate
+    # escapes inside strings, e.g. print("a\nb"), so only repair when the
+    # literal sequences clearly outnumber the real newlines. A normal
+    # multi-line file always has more real newlines than escaped ones.
+    real_newlines = content.count("\n")
+    literal_newlines = content.count("\\n")
+    if literal_newlines >= 3 and literal_newlines > real_newlines:
+        content = (content.replace("\\n", "\n")
+                          .replace("\\t", "\t")
+                          .replace('\\"', '"'))
+
     with open(full_path, "w", encoding="utf-8") as f:
         f.write(content)
     return f"File written: {full_path}"

@@ -11,10 +11,12 @@ dependencies = [
     "yt-dlp",
     "win11toast==0.35",
     "requests",
+    "playwright",
 ]
 
 [project.optional-dependencies]
 ui = ["flask==3.1.0"]
+voice = ["moonshine-voice", "sounddevice", "numpy"]
 
 [project.scripts]
 lapis = "main:main"

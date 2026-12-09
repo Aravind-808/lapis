@@ -113,6 +113,22 @@ def clear():
         state["recent_calls"] = []
     return {"ok": True}
 
+voice = None
+voice_lock = threading.Lock()
+
+@app.route("/api/voice/start", methods=["POST"])
+def voice_start():
+    global voice
+    with voice_lock:
+        if voice is None:
+            from voice.ptt import VoiceInput
+            voice = VoiceInput()
+    voice.start()
+    return {"ok": True}
+
+@app.route("/api/voice/stop", methods=["POST"])
+def voice_stop():
+    return {"text": voice.stop() if voice else ""}
 
 @app.route("/api/toggle-coder", methods=["POST"])
 def toggle_coder():
@@ -237,8 +253,14 @@ def chat():
                             state["messages"].append({
                                 "role": "tool",
                                 "content": (
-                                    f"STOP: You already called {name} with these exact arguments "
-                                    f"and it succeeded. Do not repeat it. Move on or report success."
+                                        f"STOP: You already called {name} with these exact arguments and it "
+                                        f"succeeded — repeating it again will not help. This does NOT mean "
+                                        f"the overall task is done. Either: (1) call a DIFFERENT tool or "
+                                        f"different arguments that makes real progress (e.g. re-list elements "
+                                        f"with list_interactive_elements if indices seem wrong, or try a "
+                                        f"different index), or (2) if you're genuinely unsure how to proceed, "
+                                        f"stop and tell the user exactly what's blocking you — do not claim "
+                                        f"the task succeeded unless a tool call THIS TURN actually confirms it."
                                 ),
                             })
                         yield _sse("warning", {"message": f"Blocked repeated call to {name} — nudged the model to move on."})

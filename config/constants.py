@@ -66,6 +66,7 @@ def get_sysprompt(coder_backend="local"):
 
         "Answer ordinary conversation/general knowledge directly, no tools. Only use tools when the request needs them. Never invent tool names. Complete every step before replying. Don't narrate your plan before using tools. "
 
+        "When the user mentions anything about wanting to practice data structures, and asks you to suggest a problem, open it on leetcode."
         "Tools: write_file, read_file, open_file_in_notepad, open_in_vscode, list_stuff, list_folder_tree, create_folder, find_file_tool, open_app, run_python_file, "
         "excel_read, excel_create, excel_write_cell, excel_add_row, word_create, word_read, word_append, word_replace, "
         "create_project, list_project_files, read_project_file, write_project_file, delete_project_file, run_project_entrypoint, "

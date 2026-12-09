@@ -21,7 +21,26 @@ let pipInputEl = null;
 if (!PIP_SUPPORTED) {
   pipBtn.style.display = "none";
 }
+const micBtn = document.getElementById("micBtn");
+let micDown = false;
 
+micBtn.addEventListener("pointerdown", async () => {
+  if (sending) return;
+  micDown = true;
+  micBtn.textContent = "🔴";
+  await fetch("/api/voice/start", { method: "POST" });
+});
+
+async function endMic() {
+  if (!micDown) return;
+  micDown = false;
+  micBtn.textContent = "🎙";
+  const res = await fetch("/api/voice/stop", { method: "POST" });
+  const { text } = await res.json();
+  if (text) sendMessage(text);
+}
+micBtn.addEventListener("pointerup", endMic);
+micBtn.addEventListener("pointerleave", endMic);
 async function openPip() {
   if (!PIP_SUPPORTED || pipWindow) return;
 
